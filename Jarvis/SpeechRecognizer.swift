@@ -13,8 +13,14 @@ final class SpeechRecognizer: NSObject, ObservableObject {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
 
+    private var finalHandler: ((String) -> Void)?
     func toggle(onFinal: @escaping (String) -> Void) {
-        isListening ? stopAndSend(onFinal: onFinal) : start()
+        finalHandler = onFinal
+        isListening ? stopAndSend() : start()
+    }
+    func startListening(onFinal: @escaping (String) -> Void) {
+        finalHandler = onFinal
+        if !isListening { start() }
     }
 
     private func start() {
@@ -79,10 +85,10 @@ final class SpeechRecognizer: NSObject, ObservableObject {
         }
     }
 
-    private func stopAndSend(onFinal: (String) -> Void) {
+    private func stopAndSend() {
         let final = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         stopAudioOnly()
-        if !final.isEmpty { onFinal(final) }
+        if !final.isEmpty { finalHandler?(final) }
     }
 
     func cancel() { stopAudioOnly(); transcript = "" }

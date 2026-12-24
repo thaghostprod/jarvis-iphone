@@ -10,11 +10,20 @@ App SwiftUI di alev, pensata per iPhone 16 Pro Max (8 GB RAM).
 - Cervello locale MLX Swift LM 3.32.3, modello `mlx-community/Qwen3-1.7B-4bit`.
   - Prima apertura: serve internet e Wi-Fi per scaricare il modello da Hugging Face, circa 1 GB.
   - Dopo il download, chat e voce girano sul telefono.
-- Comandi locali senza modello: ora, data, `nota ...`, `leggi le note`, `cancella le note`.
+- Memoria locale persistente: `ricorda che ...`, `cosa ricordi`, `dimentica ...`, `dimentica tutto`; ricordi iniettati nel prompt locale.
+- Promemoria e timer con notifiche locali: `promemoria tra 10 minuti chiama Mario`, `timer 5 minuti`.
+- Calendario: `calendario` legge prossimi 7 giorni con permesso. Contatti: `cerca contatto Mario`.
+- Telefono: torcia, batteria, `copia risposta`, apertura YouTube/Instagram/Google/WhatsApp/Impostazioni.
+- Traduttore via LLM locale: `traduci in inglese: ...`. Riassunto: `riassumi: ...` oppure `riassumi testo incollato`.
+- Idee video: `idee video ...` o modalità idee video ofc_alev_ nelle impostazioni.
+- Modalità Ultron: `modalità Ultron`, voce italiana più grave/lenta e tono tagliente; `modalità Jarvis` torna normale.
+- App Intent **Parla con Jarvis** per Scorciatoie/Pulsante Azione: apre app e avvia ascolto.
+- Ally: impostazioni con indirizzo Tailscale, `apri Comfy` apre `http://<indirizzo>:8188`.
+- Foto: pulsante foto, OCR italiano/inglese + classificazione Vision locale. Non è descrizione multimodale completa.
 - Note salvate solo sul telefono.
 
 ## Limiti onesti iOS
-- Niente “Ehi Jarvis” sempre in ascolto in background: Apple non lo consente a un'app personale. Si apre l'app e si tocca il microfono. In futuro: Pulsante Azione/Shortcut per aprire Jarvis.
+- Niente “Ehi Jarvis” sempre in ascolto in background: Apple non lo consente a un'app personale. Si apre l'app, oppure Pulsante Azione/Scorciatoia **Parla con Jarvis** la apre già in ascolto.
 - Modello 1.7B: veloce e sicuro sugli 8 GB, ma meno intelligente di un modello cloud grande. Il 4B è più bravo ma rischia chiusure per memoria.
 - Prima risposta più lenta: caricamento modello.
 - Telefono caldo e batteria: uso lungo del modello consuma.
@@ -52,7 +61,11 @@ L'IPA prodotta da Actions è **non firmata di proposito**: la firma la mette Sid
 - `Jarvis/Speaker.swift` — voce italiana.
 - `Jarvis/JarvisBrain.swift` — MLX + Qwen3 1.7B.
 - `Jarvis/NotesStore.swift` — note locali.
-- `project.yml` — progetto XcodeGen, permessi microfono/speech, pacchetti MLX.
+- `Jarvis/MemoryStore.swift` — memoria persistente.
+- `Jarvis/DeviceServices.swift` — notifiche, calendario, contatti, torcia, batteria, apertura app.
+- `Jarvis/PhotoAnalyzer.swift` — OCR/classificazione Vision locale.
+- `Jarvis/JarvisIntents.swift` — App Intent Pulsante Azione/Scorciatoie.
+- `project.yml` — progetto XcodeGen, permessi microfono/speech/calendario/contatti/foto/camera/rete locale, pacchetti MLX.
 - `.github/workflows/build-unsigned-ipa.yml` — build macOS e IPA non firmata.
 
 ## Verifica fatta qui

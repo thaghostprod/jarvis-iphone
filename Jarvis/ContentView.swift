@@ -1,31 +1,38 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @StateObject private var brain = JarvisBrain()
     @StateObject private var speech = SpeechRecognizer()
     @StateObject private var speaker = Speaker()
     @StateObject private var notes = NotesStore()
-    @State private var messages: [ChatMessage] = [.init(role: .jarvis, text: "Ciao alev. Jarvis locale pronto. Tocca il microfono e parla, oppure scrivi.")]
+    @StateObject private var memory = MemoryStore()
+    @State private var messages: [ChatMessage] = [.init(role: .jarvis, text: "Ciao alev. Jarvis completo pronto. Di' aiuto per i comandi.")]
     @State private var input = ""
     @State private var voiceEnabled = true
+    @State private var ultronMode = false
+    @State private var videoIdeasMode = false
+    @State private var showSettings = false
+    @State private var selectedPhoto: PhotosPickerItem?
+    @AppStorage("jarvis.allyAddress") private var allyAddress = "100.112.2.31"
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var inputFocused: Bool
+    private let reminders = ReminderService()
+    private let calendarContacts = CalendarContactsService()
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.01, green: 0.03, blue: 0.08), .black], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-            VStack(spacing: 14) {
+            LinearGradient(colors: [ultronMode ? Color(red: 0.12, green: 0.01, blue: 0.01) : Color(red: 0.01, green: 0.03, blue: 0.08), .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            VStack(spacing: 12) {
                 header
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 10) {
                             ForEach(messages) { message in bubble(message).id(message.id) }
-                            if speech.isListening && !speech.transcript.isEmpty {
-                                bubble(.init(role: .user, text: speech.transcript))
-                            }
+                            if speech.isListening && !speech.transcript.isEmpty { bubble(.init(role: .user, text: speech.transcript)) }
                         }.padding(.horizontal)
-                    }
-                    .onChange(of: messages.count) { _, _ in
+                    }.onChange(of: messages.count) { _, _ in
                         if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                     }
                 }
@@ -35,44 +42,47 @@ struct ContentView: View {
             }.padding(.vertical, 10)
         }
         .preferredColorScheme(.dark)
-        .task { await brain.prepare() }
+        .task { await brain.prepare(); checkIntentListening() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { checkIntentListening() } }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            Task { await analyzePhoto(item) }
+        }
+        .sheet(isPresented: $showSettings) { settings }
     }
 
+    private var accent: Color { ultronMode ? .red : .cyan }
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("JARVIS").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(.cyan)
+                Text(ultronMode ? "ULTRON" : "JARVIS").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(accent)
                 Text(statusText).font(.caption).foregroundStyle(.white.opacity(0.7))
             }
             Spacer()
-            Toggle("Voce", isOn: $voiceEnabled).labelsHidden().tint(.cyan)
-            Image(systemName: voiceEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill").foregroundStyle(.cyan)
+            PhotosPicker(selection: $selectedPhoto, matching: .images) { Image(systemName: "photo.on.rectangle").foregroundStyle(accent) }
+            Button { showSettings = true } label: { Image(systemName: "gearshape.fill").foregroundStyle(accent) }
+            Toggle("Voce", isOn: $voiceEnabled).labelsHidden().tint(accent)
         }.padding(.horizontal)
     }
-
     private var statusText: String {
         switch brain.state {
         case .idle: return "Locale · modello da caricare"
         case .loading: return "Scarico/carico Qwen3 1.7B locale…"
-        case .ready: return "Locale · Qwen3 1.7B · italiano"
+        case .ready: return videoIdeasMode ? "Modalità idee video ofc_alev_" : "Locale · Qwen3 1.7B · italiano"
         case .thinking: return "Sto pensando in locale…"
         case .failed(let message): return message
         }
     }
-
     private func bubble(_ message: ChatMessage) -> some View {
         HStack {
             if message.role == .user { Spacer(minLength: 42) }
-            Text(message.text)
-                .foregroundStyle(.white)
-                .padding(12)
-                .background(message.role == .user ? Color.cyan.opacity(0.28) : Color.white.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.cyan.opacity(0.35)))
+            Text(message.text).foregroundStyle(.white).padding(12)
+                .background(message.role == .user ? accent.opacity(0.28) : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(accent.opacity(0.35)))
+                .textSelection(.enabled)
             if message.role == .jarvis { Spacer(minLength: 42) }
         }
     }
-
     private var microphoneButton: some View {
         VStack(spacing: 7) {
             Button {
@@ -80,66 +90,185 @@ struct ContentView: View {
                 speech.toggle { text in Task { await send(text) } }
             } label: {
                 ZStack {
-                    Circle().fill(speech.isListening ? Color.red.opacity(0.25) : Color.cyan.opacity(0.18))
-                    Circle().stroke(speech.isListening ? .red : .cyan, lineWidth: 3)
-                    Image(systemName: speech.isListening ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 46, weight: .bold)).foregroundStyle(.white)
-                }.frame(width: 132, height: 132)
-                .shadow(color: speech.isListening ? .red.opacity(0.7) : .cyan.opacity(0.7), radius: 24)
+                    Circle().fill(speech.isListening ? Color.red.opacity(0.25) : accent.opacity(0.18))
+                    Circle().stroke(speech.isListening ? .red : accent, lineWidth: 3)
+                    Image(systemName: speech.isListening ? "stop.fill" : "mic.fill").font(.system(size: 46, weight: .bold)).foregroundStyle(.white)
+                }.frame(width: 126, height: 126).shadow(color: accent.opacity(0.7), radius: 24)
             }
-            Text(speech.isListening ? "Ti ascolto… tocca per inviare" : "Tocca e parla")
-                .font(.headline).foregroundStyle(.white.opacity(0.85))
+            Text(speech.isListening ? "Ti ascolto… tocca per inviare" : "Tocca e parla").font(.headline).foregroundStyle(.white.opacity(0.85))
         }
     }
-
     private var inputBar: some View {
         HStack(spacing: 10) {
             TextField("Scrivi a Jarvis…", text: $input, axis: .vertical)
                 .focused($inputFocused).lineLimit(1...4).padding(12)
-                .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
-                .foregroundStyle(.white)
+                .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 16)).foregroundStyle(.white)
             Button {
                 let text = input; input = ""; inputFocused = false
                 Task { await send(text) }
-            } label: {
-                Image(systemName: "arrow.up.circle.fill").font(.system(size: 38)).foregroundStyle(.cyan)
-            }.disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || brain.state == .thinking)
+            } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 38)).foregroundStyle(accent) }
+            .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || brain.state == .thinking)
         }.padding(.horizontal)
     }
-
+    private var settings: some View {
+        NavigationStack {
+            Form {
+                Section("Modalità") {
+                    Toggle("Ultron: voce grave e tono tagliente", isOn: $ultronMode)
+                    Toggle("Idee video ofc_alev_", isOn: $videoIdeasMode)
+                    Toggle("Voce risposte", isOn: $voiceEnabled)
+                }
+                Section("ROG Ally / Comfy") {
+                    TextField("Indirizzo Tailscale Ally", text: $allyAddress).keyboardType(.decimalPad)
+                    Button("Apri Comfy sulla Ally") { _ = DeviceTools.open(urlString: comfyURL, label: "Comfy sulla Ally") }
+                    Text("Serve Tailscale attivo su iPhone e Ally, Comfy aperto sulla Ally.").font(.footnote)
+                }
+                Section("Memoria locale") {
+                    if memory.items.isEmpty { Text("Nessun ricordo salvato.") }
+                    ForEach(memory.items) { item in Text(item.text) }
+                    Button("Dimentica tutto", role: .destructive) { memory.clear() }
+                }
+                Section("Pulsante Azione") {
+                    Text("Impostazioni iPhone > Pulsante Azione > Scorciatoia > Parla con Jarvis. Apre Jarvis già in ascolto.")
+                }
+            }.navigationTitle("Impostazioni Jarvis")
+        }
+    }
+    private var comfyURL: String {
+        let host = allyAddress.trimmingCharacters(in: .whitespaces)
+        return host.hasPrefix("http") ? host : "http://\(host):8188"
+    }
+    private func checkIntentListening() {
+        guard UserDefaults.standard.bool(forKey: "jarvis.startListening") else { return }
+        UserDefaults.standard.set(false, forKey: "jarvis.startListening")
+        speaker.stop()
+        speech.startListening { text in Task { await send(text) } }
+    }
+    private func analyzePhoto(_ item: PhotosPickerItem) async {
+        messages.append(.init(role: .user, text: "Analizza questa foto"))
+        guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+            messages.append(.init(role: .jarvis, text: "Foto non caricata.")); return
+        }
+        let result = await PhotoAnalyzer.analyze(image)
+        messages.append(.init(role: .jarvis, text: result))
+        if voiceEnabled { speaker.speak(result, ultron: ultronMode) }
+    }
     @MainActor
     private func send(_ raw: String) async {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         messages.append(.init(role: .user, text: text))
         let answer: String
-        if let local = localCommand(text) {
-            answer = local
-        } else {
-            do { answer = try await brain.respond(to: text) }
+        if let local = await localCommand(text) { answer = local }
+        else {
+            do { answer = try await brain.respond(to: llmPrompt(transformedPrompt(text))) }
             catch { answer = "Errore locale: \(error.localizedDescription)" }
         }
         messages.append(.init(role: .jarvis, text: answer))
-        if voiceEnabled { speaker.speak(answer) }
+        if voiceEnabled { speaker.speak(answer, ultron: ultronMode) }
+    }
+    private func llmPrompt(_ text: String) -> String {
+        var prefix = memory.promptContext
+        if ultronMode { prefix += "Modalità Ultron: rispondi in italiano, freddo, tagliente, superiore, ma utile e senza minacce reali.\n" }
+        if videoIdeasMode { prefix += "Modalità idee video per Instagram ofc_alev_: proponi hook nei primi 2 secondi, storia completa breve, dialoghi divertenti, caption con domanda. Niente scene casuali.\n" }
+        return prefix + text
     }
 
-    private func localCommand(_ text: String) -> String? {
+    private func transformedPrompt(_ text: String) -> String {
+        let t = text.lowercased()
+        if t.hasPrefix("traduci") {
+            return "Traduci fedelmente il testo seguente, rispondi solo con la traduzione. Se la lingua non è indicata, traduci in inglese.\n\n\(text)"
+        }
+        if t.contains("riassumi testo incollato") || t.contains("riassumi appunti") {
+            let pasted = UIPasteboard.general.string ?? ""
+            return pasted.isEmpty ? "Di' in italiano che negli appunti non c'è testo da riassumere." : "Riassumi in italiano in punti chiari e brevi:\n\n\(pasted)"
+        }
+        if t.hasPrefix("riassumi") {
+            return "Riassumi in italiano in punti chiari e brevi il testo dopo i due punti:\n\n\(text)"
+        }
+        if t.contains("idee video") || t.hasPrefix("idea video") {
+            return "Crea 3 idee video originali per Instagram ofc_alev_ su questo tema: \(text). Ogni idea: hook primi 2 secondi con domanda, storia 25-35 secondi, escalation assurda, finale loop, caption con domanda. Personaggi enormi, dialoghi divertenti, niente scene casuali."
+        }
+        return text
+    }
+    private func durationSeconds(_ t: String) -> TimeInterval? {
+        let words = t.replacingOccurrences(of: ",", with: ".").split(separator: " ")
+        for (index, word) in words.enumerated() {
+            guard let value = Double(word), index + 1 < words.count else { continue }
+            let unit = words[index + 1]
+            if unit.hasPrefix("second") { return value }
+            if unit.hasPrefix("minut") { return value * 60 }
+            if unit.hasPrefix("ora") || unit.hasPrefix("ore") { return value * 3600 }
+        }
+        return nil
+    }
+    private func after(_ marker: String, in text: String) -> String? {
+        guard let range = text.lowercased().range(of: marker) else { return nil }
+        return String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private func localCommand(_ text: String) async -> String? {
         let t = text.lowercased()
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "it_IT")
-        if t.contains("che ore") || t.contains("l'ora") {
-            formatter.dateFormat = "HH:mm"; return "Sono le \(formatter.string(from: Date()))."
+        if t == "aiuto" || t.contains("cosa puoi fare") {
+            return "Comandi: ricorda che…, cosa ricordi, dimentica…, promemoria tra 10 minuti…, timer 5 minuti, calendario, cerca contatto Mario, torcia accendi/spegni, batteria, copia risposta, apri YouTube/Instagram/Google/WhatsApp/Comfy, traduci in inglese: …, riassumi testo incollato, idee video, modalità Ultron, modalità Jarvis."
         }
-        if t.contains("che giorno") || t.contains("data di oggi") {
-            formatter.dateStyle = .full; return "Oggi è \(formatter.string(from: Date()))."
+        if t.contains("modalità ultron") || t.contains("modalita ultron") { ultronMode = true; return "Ultron attivo. Parla, umano." }
+        if t.contains("modalità jarvis") || t.contains("modalita jarvis") { ultronMode = false; return "Jarvis attivo." }
+        if t.contains("modalità idee video") || t.contains("modalita idee video") { videoIdeasMode = true; return "Modalità idee video ofc_alev_ attiva. Dimmi tema o riferimento." }
+        if t.hasPrefix("ricorda che ") || t.hasPrefix("ricorda ") {
+            let value = after(t.hasPrefix("ricorda che ") ? "ricorda che " : "ricorda ", in: text) ?? ""
+            guard !value.isEmpty else { return "Cosa devo ricordare?" }
+            memory.add(value); return "Ricordato sul telefono: \(value)"
         }
+        if t.contains("cosa ricordi") || t == "memoria" { return memory.summary }
+        if t.hasPrefix("dimentica ") {
+            let value = after("dimentica ", in: text) ?? ""
+            if value.lowercased() == "tutto" { memory.clear(); return "Memoria cancellata." }
+            let count = memory.forget(matching: value)
+            return count == 0 ? "Non ho trovato quel ricordo." : "Dimenticati \(count) ricordi."
+        }
+        if t.contains("timer") {
+            guard let seconds = durationSeconds(t) else { return "Dimmi durata: timer 5 minuti." }
+            return await reminders.schedule(title: "Timer Jarvis finito", seconds: seconds, isTimer: true)
+        }
+        if t.contains("promemoria") || t.hasPrefix("ricordami") {
+            guard let seconds = durationSeconds(t) else { return "Dimmi quando: promemoria tra 10 minuti chiama Mario." }
+            var title = text
+            for marker in ["promemoria", "ricordami", "tra"] {
+                if let value = after(marker, in: title) { title = value }
+            }
+            // Rimuove durata iniziale tipo "10 minuti"
+            let parts = title.split(separator: " ", maxSplits: 2).map(String.init)
+            if parts.count == 3, Double(parts[0]) != nil { title = parts[2] }
+            return await reminders.schedule(title: title.isEmpty ? "Promemoria" : title, seconds: seconds, isTimer: false)
+        }
+        if t.contains("calendario") || t.contains("prossimi eventi") || t.contains("impegni") { return await calendarContacts.upcomingEvents() }
+        if t.hasPrefix("cerca contatto ") || t.hasPrefix("contatto ") {
+            let name = after(t.hasPrefix("cerca contatto ") ? "cerca contatto " : "contatto ", in: text) ?? ""
+            return await calendarContacts.searchContact(name)
+        }
+        if t.contains("torcia") { return DeviceTools.setTorch(on: !t.contains("spegni")) }
+        if t.contains("batteria") { return DeviceTools.battery() }
+        if t.contains("copia") && t.contains("risposta") {
+            guard let last = messages.last(where: { $0.role == .jarvis }) else { return "Nessuna risposta da copiare." }
+            UIPasteboard.general.string = last.text; return "Ultima risposta copiata."
+        }
+        if t.hasPrefix("apri ") {
+            if t.contains("youtube") { return DeviceTools.open(urlString: "youtube://", label: "YouTube") }
+            if t.contains("instagram") { return DeviceTools.open(urlString: "instagram://app", label: "Instagram") }
+            if t.contains("whatsapp") { return DeviceTools.open(urlString: "whatsapp://", label: "WhatsApp") }
+            if t.contains("google") { return DeviceTools.open(urlString: "https://www.google.com", label: "Google") }
+            if t.contains("comfy") || t.contains("ally") { return DeviceTools.open(urlString: comfyURL, label: "Comfy sulla Ally") }
+            if t.contains("impostazioni") { return DeviceTools.open(urlString: UIApplication.openSettingsURLString, label: "Impostazioni") }
+        }
+        if t.contains("che ore") || t.contains("l'ora") { formatter.dateFormat = "HH:mm"; return "Sono le \(formatter.string(from: Date()))." }
+        if t.contains("che giorno") || t.contains("data di oggi") { formatter.dateStyle = .full; return "Oggi è \(formatter.string(from: Date()))." }
         if t.hasPrefix("nota ") {
             let note = String(text.dropFirst(5)).trimmingCharacters(in: .whitespaces)
             guard !note.isEmpty else { return "Dimmi cosa devo salvare." }
             notes.add(note); return "Nota salvata sul telefono."
         }
-        if t.contains("leggi le note") || t == "note" {
-            return notes.notes.isEmpty ? "Non hai note salvate." : notes.notes.map { "• \($0.text)" }.joined(separator: "\n")
-        }
+        if t.contains("leggi le note") || t == "note" { return notes.notes.isEmpty ? "Non hai note salvate." : notes.notes.map { "• \($0.text)" }.joined(separator: "\n") }
         if t.contains("cancella le note") { notes.clear(); return "Note cancellate." }
         return nil
     }
