@@ -1,0 +1,41 @@
+name: Compila Jarvis IPA non firmata
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Scarica sorgenti
+        uses: actions/checkout@v4
+      - name: Mostra Xcode
+        run: xcodebuild -version
+      - name: Installa XcodeGen
+        run: brew install xcodegen
+      - name: Genera progetto Xcode
+        run: xcodegen generate
+      - name: Compila per iPhone senza firma
+        run: |
+          set -o pipefail
+          xcodebuild build -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" PROVISIONING_PROFILE_SPECIFIER=""
+      - name: Crea IPA non firmata
+        run: |
+          rm -rf Payload Jarvis-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Jarvis.app Payload/
+          zip -qry Jarvis-unsigned.ipa Payload
+          ls -lh Jarvis-unsigned.ipa
+      - name: Carica IPA come artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-unsigned-ipa
+          path: Jarvis-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
