@@ -1,0 +1,21 @@
+workflows:
+  jarvis-unsigned-ipa:
+    name: Jarvis IPA non firmata
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Installa XcodeGen
+        script: brew install xcodegen
+      - name: Genera progetto
+        script: xcodegen generate
+      - name: Compila senza firma
+        script: |
+          set -e
+          xcodebuild -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Jarvis.app Payload/
+          zip -r Jarvis-unsigned.ipa Payload
+    artifacts:
+      - Jarvis-unsigned.ipa
