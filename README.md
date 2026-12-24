@@ -73,4 +73,4 @@ L'IPA prodotta da Actions è **non firmata di proposito**: la firma la mette Sid
 - `ModelConfiguration(id:)` usato per il repo Hugging Face custom.
 - Qui siamo su Linux: **non è possibile compilare iOS né firmare IPA**. La prima vera compilazione sarà GitHub Actions macOS o Xcode su Mac; eventuali errori Swift/Xcode si correggono da quel log.
 
-- Nota build 24/12/2026: la run #3 è fallita prima di compilare (runner macOS non assegnato, errore interno GitHub), quindi la correzione import Combine non è ancora stata verificata; questo commit riavvia la compilazione.
+- Nota build 24/12/2026: le run #3 e #4 sono fallite prima di compilare (runner macOS non assegnato dopo più tentativi, errore interno GitHub, job cancellato), quindi la correzione import Combine non è ancora stata verificata; questo commit riavvia la compilazione.
