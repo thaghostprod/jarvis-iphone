@@ -9,10 +9,10 @@ packages:
     version: 3.32.3
   swift-huggingface:
     url: https://github.com/huggingface/swift-huggingface
-    from: 0.9.0
+    version: 0.9.0
   swift-transformers:
     url: https://github.com/huggingface/swift-transformers
-    from: 1.3.0
+    version: 1.3.0
 targets:
   Jarvis:
     type: application
@@ -48,6 +48,16 @@ targets:
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    preBuildScripts:
+      - name: Diagnostica build (annotazioni pubbliche)
+        script: |
+          echo "::notice::DIAG $(xcodebuild -version | tr '\n' ' ')"
+          echo "::notice::DIAG $(swift --version 2>&1 | head -1)"
+          for f in "$SRCROOT/Jarvis.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$SRCROOT/build/SourcePackages/workspace-state.json"; do
+            if [ -f "$f" ]; then grep -E '"(identity|version|revision)"' "$f" | tr -d ' \n' | cut -c1-900 | sed 's/^/::notice::DIAG pins /'; echo; fi
+          done
+          exit 0
     dependencies:
       - package: mlx-swift-lm
         product: MLXLLM
