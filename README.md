@@ -72,3 +72,5 @@ L'IPA prodotta da Actions è **non firmata di proposito**: la firma la mette Sid
 - API MLX controllata sul README ufficiale ml-explore/mlx-swift-lm: pacchetti `mlx-swift-lm` 3.32.3, `swift-huggingface` 0.9.0, `swift-transformers` 1.3.0; macro `#huggingFaceLoadModelContainer`, `ChatSession`, `session.respond(to:)`.
 - `ModelConfiguration(id:)` usato per il repo Hugging Face custom.
 - Qui siamo su Linux: **non è possibile compilare iOS né firmare IPA**. La prima vera compilazione sarà GitHub Actions macOS o Xcode su Mac; eventuali errori Swift/Xcode si correggono da quel log.
+
+- Nota build 24/12/2026: la run #3 è fallita prima di compilare (runner macOS non assegnato, errore interno GitHub), quindi la correzione import Combine non è ancora stata verificata; questo commit riavvia la compilazione.
