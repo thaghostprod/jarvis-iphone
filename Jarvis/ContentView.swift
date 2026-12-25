@@ -206,7 +206,7 @@ HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isLis
         let t = text.lowercased()
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "it_IT")
         if t == "aiuto" || t.contains("cosa puoi fare") {
-            return "Comandi: ricorda che…, cosa ricordi, dimentica…, promemoria tra 10 minuti…, timer 5 minuti, calendario, cerca contatto Mario, torcia accendi/spegni, batteria, copia risposta, apri YouTube/Instagram/Google/WhatsApp/Comfy, traduci in inglese: …, riassumi testo incollato, idee video, modalità Ultron, modalità Jarvis."
+            return "Comandi: ricorda che…, cosa ricordi, dimentica…, promemoria tra 10 minuti…, timer 5 minuti, calendario, cerca contatto Mario, torcia accendi/spegni, batteria, copia risposta, apri YouTube/Instagram/Google/WhatsApp/Comfy, genera video [descrizione], traduci in inglese: …, riassumi testo incollato, idee video, modalità Ultron, modalità Jarvis."
         }
         if t.contains("modalità ultron") || t.contains("modalita ultron") { ultronMode = true; return "Ultron attivo. Parla, umano." }
         if t.contains("modalità jarvis") || t.contains("modalita jarvis") { ultronMode = false; return "Jarvis attivo." }
@@ -248,6 +248,11 @@ HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isLis
         if t.contains("copia") && t.contains("risposta") {
             guard let last = messages.last(where: { $0.role == .jarvis }) else { return "Nessuna risposta da copiare." }
             UIPasteboard.general.string = last.text; return "Ultima risposta copiata."
+        }
+        if t.hasPrefix("genera video ") || t.hasPrefix("crea video ") {
+            let prompt = String(text.dropFirst(t.hasPrefix("genera video ") ? 13 : 11)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !prompt.isEmpty else { return "Dimmi cosa deve succedere nel video." }
+            return await ComfyVideo.generate(prompt: prompt, host: allyAddress)
         }
         if t.hasPrefix("apri ") {
             if t.contains("youtube") { return DeviceTools.open(urlString: "youtube://", label: "YouTube") }
