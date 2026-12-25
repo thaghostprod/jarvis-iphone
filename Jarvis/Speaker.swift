@@ -9,8 +9,8 @@ final class Speaker: NSObject, ObservableObject {
         let utterance = AVSpeechUtterance(string: text)
         let italian = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "it-IT" }
         utterance.voice = italian.first { $0.gender == .male } ?? AVSpeechSynthesisVoice(language: "it-IT")
-        utterance.rate = ultron ? 0.45 : 0.50
-        utterance.pitchMultiplier = ultron ? 0.58 : 0.72
+        utterance.rate = ultron ? 0.45 : 0.52
+        utterance.pitchMultiplier = ultron ? 0.58 : 0.92
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         synthesizer.speak(utterance)
