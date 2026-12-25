@@ -14,7 +14,7 @@ final class JarvisBrain: ObservableObject {
     }
     @Published private(set) var state: State = .idle
     private var session: ChatSession?
-    static let modelID = "mlx-community/Qwen3-4B-4bit"
+    static let modelID = "mlx-community/Josiefied-Qwen3-4B-Instruct-2507-abliterated-v1-4bit"
 
     func prepare() async {
         guard session == nil, state != .loading else { return }
