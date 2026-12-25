@@ -89,11 +89,7 @@ struct ContentView: View {
                 speaker.stop()
                 speech.toggle { text in Task { await send(text) } }
             } label: {
-                ZStack {
-                    Circle().fill(speech.isListening ? Color.red.opacity(0.25) : accent.opacity(0.18))
-                    Circle().stroke(speech.isListening ? .red : accent, lineWidth: 3)
-                    Image(systemName: speech.isListening ? "stop.fill" : "mic.fill").font(.system(size: 46, weight: .bold)).foregroundStyle(.white)
-                }.frame(width: 126, height: 126).shadow(color: accent.opacity(0.7), radius: 24)
+HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isListening, thinking: brain.state == .thinking)
             }
             Text(speech.isListening ? "Ti ascolto… tocca per inviare" : "Tocca e parla").font(.headline).foregroundStyle(.white.opacity(0.85))
         }
@@ -271,5 +267,35 @@ struct ContentView: View {
         if t.contains("leggi le note") || t == "note" { return notes.notes.isEmpty ? "Non hai note salvate." : notes.notes.map { "• \($0.text)" }.joined(separator: "\n") }
         if t.contains("cancella le note") { notes.clear(); return "Note cancellate." }
         return nil
+    }
+}
+
+struct HologramCore: View {
+    let accent: Color
+    let listening: Bool
+    let thinking: Bool
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let speed = listening ? 2.4 : (thinking ? 1.6 : 0.55)
+            ZStack {
+                Circle().fill(RadialGradient(colors: [accent.opacity(0.55), accent.opacity(0.12), .clear], center: .center, startRadius: 4, endRadius: 92))
+                ForEach(0..<4, id: \.self) { i in
+                    Circle().trim(from: 0, to: [0.72, 0.48, 0.84, 0.36][i])
+                        .stroke(accent.opacity(0.95 - Double(i) * 0.16), style: StrokeStyle(lineWidth: i == 0 ? 4 : 2, lineCap: .round, dash: i == 2 ? [3, 7] : []))
+                        .frame(width: 112 + CGFloat(i * 28), height: 112 + CGFloat(i * 28))
+                        .rotationEffect(.degrees(t * speed * (i % 2 == 0 ? 34 : -26) + Double(i * 47)))
+                }
+                ForEach(0..<18, id: \.self) { i in
+                    let angle = t * speed * 0.7 + Double(i) * .pi * 2 / 18
+                    Circle().fill(accent).frame(width: i % 3 == 0 ? 5 : 3, height: i % 3 == 0 ? 5 : 3)
+                        .offset(x: cos(angle) * 82, y: sin(angle) * 82).opacity(0.45 + 0.5 * abs(sin(t * 2 + Double(i))))
+                }
+                Circle().fill(accent.opacity(0.28)).frame(width: 72, height: 72).blur(radius: 2)
+                    .scaleEffect(1 + 0.08 * sin(t * (listening ? 7 : 2.2)))
+                Image(systemName: listening ? "stop.fill" : "mic.fill").font(.system(size: 42, weight: .bold)).foregroundStyle(.white)
+                    .shadow(color: accent, radius: 12)
+            }.frame(width: 205, height: 205)
+        }
     }
 }
