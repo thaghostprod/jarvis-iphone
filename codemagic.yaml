@@ -1,4 +1,4 @@
-workflows
+workflows:
   jarvis-unsigned-ipa:
     name: Jarvis IPA non firmata
     max_build_duration: 60
