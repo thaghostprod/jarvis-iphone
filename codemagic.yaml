@@ -5,18 +5,17 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       xcode: 26.2
-      vars:
-        XCODE_PROJECT: "Jarvis.xcodeproj"
-        XCODE_SCHEME: "Jarvis"
     scripts:
+      - name: Installa XcodeGen e genera progetto
+        script: |
+          brew install xcodegen
+          xcodegen generate
       - name: Installa Metal Toolchain
         script: |
-          set -e
           xcodebuild -downloadComponent MetalToolchain
       - name: Compila app non firmata e crea IPA
         script: |
-          set -e
-          xcodebuild -project "$XCODE_PROJECT" -scheme "$XCODE_SCHEME" -configuration Release -sdk iphoneos -derivedDataPath build -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          xcodebuild -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -sdk iphoneos -derivedDataPath build -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           mkdir -p Payload
           APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
           test -n "$APP_PATH"
