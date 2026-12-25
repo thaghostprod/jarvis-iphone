@@ -15,7 +15,20 @@ final class MemoryStore: ObservableObject {
     func add(_ text: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        items.append(MemoryItem(id: UUID(), text: clean, createdAt: Date())); save()
+        items.removeAll { $0.text.lowercased() == clean.lowercased() }
+        items.append(MemoryItem(id: UUID(), text: clean, createdAt: Date()))
+        if items.count > 200 { items.removeFirst(items.count - 200) }
+        save()
+    }
+    func relevantContext(for query: String) -> String {
+        guard !items.isEmpty else { return "" }
+        let words = Set(query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 3 })
+        let scored = items.enumerated().map { index, item in
+            (score: words.filter { item.text.lowercased().contains($0) }.count, index: index, item: item)
+        }
+        let relevant = scored.filter { $0.score > 0 }.sorted { ($0.score, $0.index) > ($1.score, $1.index) }.prefix(12).map(\.item)
+        let chosen = relevant.isEmpty ? Array(items.suffix(12)) : relevant
+        return "Memoria locale pertinente di alev:\n" + chosen.map { "- \($0.text)" }.joined(separator: "\n") + "\nUsa la memoria solo se pertinente, non ripeterla senza motivo.\n"
     }
     func forget(matching query: String) -> Int {
         let q = query.lowercased()

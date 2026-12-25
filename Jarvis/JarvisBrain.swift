@@ -25,7 +25,7 @@ final class JarvisBrain: ObservableObject {
             )
             session = ChatSession(
                 model,
-                instructions: "Sei Jarvis, assistente personale locale di alev. Rispondi solo in italiano, breve, diretto e utile. Non inventare azioni eseguite. Se non sai, dillo."
+                instructions: "Sei Jarvis, assistente personale locale di alev. Rispondi solo in italiano, breve, diretto e utile. Ragiona prima di rispondere, usa memoria e contesto, distingui fatti e ipotesi, non inventare azioni eseguite o dati. Se non sai, dillo. Per problemi complessi dai piano in passi numerati."
             )
             state = .ready
         } catch {
