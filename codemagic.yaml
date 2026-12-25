@@ -1,4 +1,4 @@
-workflows:
+workflows
   jarvis-unsigned-ipa:
     name: Jarvis IPA non firmata
     max_build_duration: 60
@@ -29,10 +29,10 @@ workflows:
           cp -R "$APP_PATH" Payload/
           zip -r Jarvis-unsigned.ipa Payload
           ls -lh Jarvis-unsigned.ipa
-      - name: Pubblica IPA su GitHub Release v1.1-build2
+      - name: Pubblica IPA su GitHub Release v1.2-build3
         script: |
           set -e
-          export GH_TOKEN="$GITHUB_TOKEN"
-          gh release create v1.1-build2 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --title v1.1-build2 --notes "Jarvis unsigned IPA" || gh release upload v1.1-build2 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --clobber
+          export GH_TOKEN="$GITHU_TOKEN"
+          gh release create v1.2-build3 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --title v1.2-build3 --notes "Jarvis unsigned IPA" || gh release upload v1.2-build3 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --clobber
     artifacts:
       - Jarvis-unsigned.ipa
