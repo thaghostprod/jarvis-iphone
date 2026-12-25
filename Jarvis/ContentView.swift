@@ -23,7 +23,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [ultronMode ? Color(red: 0.12, green: 0.01, blue: 0.01) : Color(red: 0.01, green: 0.03, blue: 0.08), .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            LinearGradient(colors: [ultronMode ? Color(red: 0.12, green: 0.01, blue: 0.01) : Color(red: 0.08, green: 0.01, blue: 0.16), .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             VStack(spacing: 12) {
                 header
                 ScrollViewReader { proxy in
@@ -51,7 +51,7 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) { settings }
     }
 
-    private var accent: Color { ultronMode ? .red : .cyan }
+    private var accent: Color { ultronMode ? .red : Color(red: 0.72, green: 0.28, blue: 1.0) }
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
