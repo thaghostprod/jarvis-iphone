@@ -5,6 +5,8 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       xcode: 26.2
+      groups:
+        - github
     scripts:
       - name: Installa XcodeGen e genera progetto
         script: |
@@ -24,12 +26,6 @@ workflows:
       - name: Pubblica IPA su GitHub Release v1.1-build2
         script: |
           set -e
-          if [ -z "$GITHUB_TOKEN" ]; then
-            REMOTE=$(git remote get-url origin || true)
-            GITHUB_TOKEN=$(printf '%s' "$REMOTE" | sed -n 's#^https://[^:/@]*:\([^@/]*\)@.*#\1#p')
-            if [ -z "$GITHUB_TOKEN" ]; then GITHUB_TOKEN=$(printf '%s' "$REMOTE" | sed -n 's#^https://\([^@/]*\)@.*#\1#p'); fi
-            export GITHUB_TOKEN
-          fi
           export GH_TOKEN="$GITHUB_TOKEN"
           gh release create v1.1-build2 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --title v1.1-build2 --notes "Jarvis unsigned IPA" || gh release upload v1.1-build2 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --clobber
     artifacts:
