@@ -26,9 +26,9 @@ final class MemoryStore: ObservableObject {
         let scored = items.enumerated().map { index, item in
             (score: words.filter { item.text.lowercased().contains($0) }.count, index: index, item: item)
         }
-        let relevant = scored.filter { $0.score > 0 }.sorted { ($0.score, $0.index) > ($1.score, $1.index) }.prefix(12).map(\.item)
-        let chosen = relevant.isEmpty ? Array(items.suffix(12)) : relevant
-        return "Memoria locale pertinente di alev:\n" + chosen.map { "- \($0.text)" }.joined(separator: "\n") + "\nUsa la memoria solo se pertinente, non ripeterla senza motivo.\n"
+        let relevant = scored.filter { $0.score > 0 }.sorted { ($0.score, $0.index) > ($1.score, $1.index) }.prefix(6).map(\.item)
+        let chosen = relevant.isEmpty ? Array(items.suffix(6)) : relevant
+        return "Memoria locale pertinente di alev:\n" + chosen.map { "- \(String($0.text.prefix(240)))" }.joined(separator: "\n") + "\nUsa la memoria solo se pertinente, non ripeterla senza motivo.\n"
     }
     func forget(matching query: String) -> Int {
         let q = query.lowercased()

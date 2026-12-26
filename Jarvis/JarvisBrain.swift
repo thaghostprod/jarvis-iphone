@@ -44,6 +44,7 @@ final class JarvisBrain: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var model: BrainModel = .uncensored4B
     private var session: ChatSession?
+    private var isResponding = false
 
     func prepare(model selected: BrainModel = .uncensored4B) async {
         if session != nil && model == selected { return }
@@ -56,7 +57,8 @@ final class JarvisBrain: ObservableObject {
             )
             session = ChatSession(
                 container,
-                instructions: "Sei Jarvis, assistente personale locale di alev. Rispondi solo in italiano, breve, diretto e utile. Ragiona prima di rispondere, usa memoria e contesto, distingui fatti e ipotesi, non inventare azioni eseguite o dati. Se non sai, dillo. Per problemi complessi dai piano in passi numerati."
+                instructions: "Sei Jarvis, assistente personale locale di alev. Rispondi solo in italiano, breve, diretto e utile. Ragiona prima di rispondere, usa memoria e contesto, distingui fatti e ipotesi, non inventare azioni eseguite o dati. Se non sai, dillo. Per problemi complessi dai piano in passi numerati.",
+                generateParameters: GenerateParameters(maxTokens: 320, maxKVSize: 2048, temperature: 0.6)
             )
             state = .ready
         } catch {
@@ -65,11 +67,17 @@ final class JarvisBrain: ObservableObject {
     }
 
     func switchModel(to selected: BrainModel) async {
+        guard !isResponding else { return }
         guard selected != model || session == nil else { return }
         await prepare(model: selected)
     }
 
     func respond(to prompt: String) async throws -> String {
+        guard !isResponding else {
+            throw NSError(domain: "Jarvis", code: 3, userInfo: [NSLocalizedDescriptionKey: "Sto già pensando, aspetta la risposta."])
+        }
+        isResponding = true
+        defer { isResponding = false }
         if session == nil { await prepare(model: model) }
         guard let session else {
             if case .failed(let message) = state { throw NSError(domain: "Jarvis", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
@@ -77,7 +85,12 @@ final class JarvisBrain: ObservableObject {
         }
         state = .thinking
         defer { state = .ready }
-        let raw = try await session.respond(to: prompt + "\n/no_think")
+        // Anti-crash: ChatSession accumula storia e KV cache a ogni turno.
+        // La svuotiamo sempre: il contesto utile è già nel prompt, limitato.
+        await session.clear()
+        let capped = String(prompt.prefix(6000))
+        let raw = try await session.respond(to: capped + "\n/no_think")
+        await session.clear()
         return Self.clean(raw)
     }
 

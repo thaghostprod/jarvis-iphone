@@ -384,7 +384,7 @@ struct ContentView: View {
     @MainActor
     private func send(_ raw: String) async {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, brain.state != .thinking else { return }
         messages.append(.init(role: .user, text: text))
         let answer: String
         if let local = await localCommand(text) { answer = local }
@@ -408,7 +408,7 @@ struct ContentView: View {
         var prefix = memory.relevantContext(for: text)
         if ultronMode { prefix += "Modalità Ultron: rispondi in italiano, freddo, tagliente, superiore, ma utile e senza minacce reali.\n" }
         if videoIdeasMode { prefix += "Modalità idee video per Instagram ofc_alev_: proponi hook nei primi 2 secondi, storia completa breve, dialoghi divertenti, caption con domanda. Niente scene casuali.\n" }
-        let history = messages.suffix(8).map { ($0.role == .user ? "alev: " : "Jarvis: ") + $0.text }.joined(separator: "\n")
+        let history = messages.suffix(4).map { ($0.role == .user ? "alev: " : "Jarvis: ") + String($0.text.prefix(400)) }.joined(separator: "\n")
         return prefix + "Conversazione recente:\n" + history + "\nRagiona internamente passo passo, controlla coerenza con memoria e conversazione, poi rispondi solo con conclusione utile in italiano. Se manca un dato importante, fai una sola domanda breve.\nRichiesta: " + text
     }
 
