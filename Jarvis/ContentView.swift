@@ -67,8 +67,8 @@ struct ContentView: View {
     private var statusText: String {
         switch brain.state {
         case .idle: return "Locale · modello da caricare"
-        case .loading: return "Scarico/carico Qwen3 1.7B locale…"
-        case .ready: return videoIdeasMode ? "Modalità idee video ofc_alev_" : "Locale · Qwen3 1.7B · italiano"
+        case .loading: return "Scarico/carico modello uncensored 4B locale…"
+        case .ready: return videoIdeasMode ? "Modalità idee video ofc_alev_" : "Locale · uncensored 4B · italiano"
         case .thinking: return "Sto pensando in locale…"
         case .failed(let message): return message
         }
