@@ -11,8 +11,6 @@ workflows:
       - name: Installa XcodeGen e genera progetto
         script: |
           set -e
-          git show a834d63:project.yml > project.yml
-          sed -i '' 's/version: 1.3.0/version: 1.3.1/' project.yml
           brew install xcodegen
           xcodegen generate
       - name: Installa Metal Toolchain
@@ -22,17 +20,17 @@ workflows:
       - name: Compila app non firmata e crea IPA
         script: |
           set -e
-          xcodebuild -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -sdk iphoneos -derivedDataPath build -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          xcodebuild -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -sdk iphoneos -derivedDataPath build -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           mkdir -p Payload
           APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
           test -n "$APP_PATH"
           cp -R "$APP_PATH" Payload/
           zip -r Jarvis-unsigned.ipa Payload
           ls -lh Jarvis-unsigned.ipa
-      - name: Pubblica IPA su GitHub Release v1.2-build3
+      - name: Pubblica IPA su GitHub Release v1.3-build4
         script: |
           set -e
-          export GH_TOKEN="$GITHU_TOKEN"
-          gh release create v1.2-build3 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --title v1.2-build3 --notes "Jarvis unsigned IPA" || gh release upload v1.2-build3 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --clobber
+          export GH_TOKEN="$GITHUB_TOKEN"
+          gh release create v1.3-build4 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --title v1.3-build4 --notes "Jarvis 1.3 build 4: voce professionale, memoria, ragionamento, modello uncensored 4B, icona J viola e video Ally" || gh release upload v1.3-build4 Jarvis-unsigned.ipa --repo thaghostprod/jarvis-iphone --clobber
     artifacts:
       - Jarvis-unsigned.ipa
