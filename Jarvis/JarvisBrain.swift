@@ -2,9 +2,38 @@ import Combine
 import Foundation
 import HuggingFace
 import MLXHuggingFace
-import MLXLLM
 import MLXLMCommon
+import MLXLLM
 import Tokenizers
+
+enum BrainModel: String, CaseIterable, Identifiable {
+    case uncensored4B
+    case qwen4B
+    case qwen17B
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .uncensored4B: return "Uncensored 4B"
+        case .qwen4B: return "Qwen3 4B"
+        case .qwen17B: return "Qwen3 1.7B veloce"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .uncensored4B: return "Più libero, circa 2,3 GB"
+        case .qwen4B: return "Standard, circa 2,3 GB"
+        case .qwen17B: return "Più leggero e veloce, circa 1 GB"
+        }
+    }
+    var modelID: String {
+        switch self {
+        case .uncensored4B: return "mlx-community/Josiefied-Qwen3-4B-Instruct-2507-abliterated-v1-4bit"
+        case .qwen4B: return "mlx-community/Qwen3-4B-4bit"
+        case .qwen17B: return "mlx-community/Qwen3-1.7B-4bit"
+        }
+    }
+}
 
 @MainActor
 final class JarvisBrain: ObservableObject {
@@ -13,18 +42,20 @@ final class JarvisBrain: ObservableObject {
         case failed(String)
     }
     @Published private(set) var state: State = .idle
+    @Published private(set) var model: BrainModel = .uncensored4B
     private var session: ChatSession?
-    static let modelID = "mlx-community/Josiefied-Qwen3-4B-Instruct-2507-abliterated-v1-4bit"
 
-    func prepare() async {
-        guard session == nil, state != .loading else { return }
+    func prepare(model selected: BrainModel = .uncensored4B) async {
+        if session != nil && model == selected { return }
+        model = selected
+        session = nil
         state = .loading
         do {
-            let model = try await #huggingFaceLoadModelContainer(
-                configuration: ModelConfiguration(id: Self.modelID)
+            let container = try await #huggingFaceLoadModelContainer(
+                configuration: ModelConfiguration(id: selected.modelID)
             )
             session = ChatSession(
-                model,
+                container,
                 instructions: "Sei Jarvis, assistente personale locale di alev. Rispondi solo in italiano, breve, diretto e utile. Ragiona prima di rispondere, usa memoria e contesto, distingui fatti e ipotesi, non inventare azioni eseguite o dati. Se non sai, dillo. Per problemi complessi dai piano in passi numerati."
             )
             state = .ready
@@ -33,15 +64,19 @@ final class JarvisBrain: ObservableObject {
         }
     }
 
+    func switchModel(to selected: BrainModel) async {
+        guard selected != model || session == nil else { return }
+        await prepare(model: selected)
+    }
+
     func respond(to prompt: String) async throws -> String {
-        if session == nil { await prepare() }
+        if session == nil { await prepare(model: model) }
         guard let session else {
             if case .failed(let message) = state { throw NSError(domain: "Jarvis", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
             throw NSError(domain: "Jarvis", code: 2, userInfo: [NSLocalizedDescriptionKey: "Modello non pronto."])
         }
         state = .thinking
         defer { state = .ready }
-        // Qwen3 può ragionare a lungo: per Jarvis vogliamo risposte rapide.
         let raw = try await session.respond(to: prompt + "\n/no_think")
         return Self.clean(raw)
     }

@@ -17,6 +17,10 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var selectedPhoto: PhotosPickerItem?
     @AppStorage("jarvis.allyAddress") private var allyAddress = "100.112.2.31"
+    @AppStorage("jarvis.brainModel") private var brainModelRaw = BrainModel.uncensored4B.rawValue
+    @AppStorage("jarvis.voiceStyle") private var voiceStyleRaw = VoiceStyle.professionale.rawValue
+    private var selectedBrain: BrainModel { BrainModel(rawValue: brainModelRaw) ?? .uncensored4B }
+    private var selectedVoice: VoiceStyle { VoiceStyle(rawValue: voiceStyleRaw) ?? .professionale }
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var inputFocused: Bool
     private let reminders = ReminderService()
@@ -30,7 +34,7 @@ struct ContentView: View {
                 dashboard
                 quickActions
                 if case .failed = brain.state {
-                    Button("Riprova download modello 4B in Wi-Fi") { Task { await brain.prepare() } }
+                    Button("Riprova download \(selectedBrain.label) in Wi-Fi") { Task { await brain.prepare(model: selectedBrain) } }
                         .font(.headline).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 10)
                         .background(accent, in: Capsule())
                 }
@@ -50,7 +54,7 @@ struct ContentView: View {
             }.padding(.vertical, 10)
         }
         .preferredColorScheme(.dark)
-        .task { await brain.prepare(); checkIntentListening() }
+        .task { voiceEnabled = selectedVoice != .muta; await brain.prepare(model: selectedBrain); checkIntentListening() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { checkIntentListening() } }
         .onChange(of: selectedPhoto) { _, item in
             guard let item else { return }
@@ -74,20 +78,50 @@ struct ContentView: View {
     }
     private var dashboard: some View {
         HStack(spacing: 8) {
-            statusCard("CERVELLO", "Uncensored 4B", "brain.head.profile")
+            Menu {
+                ForEach(BrainModel.allCases) { option in
+                    Button {
+                        brainModelRaw = option.rawValue
+                        messages.append(.init(role: .jarvis, text: "Cervello: \(option.label). \(option.detail). Carico in locale, in Wi-Fi se deve scaricarlo."))
+                        Task { await brain.switchModel(to: option) }
+                    } label: {
+                        Label("\(option.label) — \(option.detail)", systemImage: option == selectedBrain ? "checkmark.circle.fill" : "brain.head.profile")
+                    }
+                }
+            } label: {
+                statusCard("CERVELLO", selectedBrain.label, "brain.head.profile", interactive: true)
+            }
             statusCard("MEMORIA", "\(memory.items.count) ricordi", "memorychip")
             statusCard("ALLY", "Comfy video", "desktopcomputer")
-            statusCard("VOCE", voiceEnabled ? "Professionale" : "Muta", "waveform")
+            Menu {
+                ForEach(VoiceStyle.allCases) { option in
+                    Button {
+                        voiceStyleRaw = option.rawValue
+                        voiceEnabled = option != .muta
+                        if option == .muta { speaker.stop() }
+                        else { speaker.speak("Voce \(option.label) attiva, alev.", style: option) }
+                    } label: {
+                        Label("\(option.label) — \(option.detail)", systemImage: option == selectedVoice ? "checkmark.circle.fill" : "waveform")
+                    }
+                }
+            } label: {
+                statusCard("VOCE", voiceEnabled ? selectedVoice.label : "Muta", "waveform", interactive: true)
+            }
         }.padding(.horizontal)
     }
-    private func statusCard(_ title: String, _ value: String, _ icon: String) -> some View {
+    private func statusCard(_ title: String, _ value: String, _ icon: String, interactive: Bool = false) -> some View {
         VStack(spacing: 4) {
             Image(systemName: icon).foregroundStyle(accent)
             Text(title).font(.caption2.bold()).foregroundStyle(.white.opacity(0.55))
-            Text(value).font(.caption.bold()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: 3) {
+                Text(value).font(.caption.bold()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65)
+                if interactive {
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(accent)
+                }
+            }
         }.frame(maxWidth: .infinity).padding(.vertical, 9)
         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(interactive ? 0.65 : 0.35)))
     }
     private var quickActions: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -119,8 +153,8 @@ struct ContentView: View {
     private var statusText: String {
         switch brain.state {
         case .idle: return "Locale · modello da caricare"
-        case .loading: return "Scarico/carico modello uncensored 4B locale…"
-        case .ready: return videoIdeasMode ? "Modalità idee video ofc_alev_" : "Locale · uncensored 4B · italiano"
+        case .loading: return "Scarico/carico \(selectedBrain.label) locale…"
+        case .ready: return videoIdeasMode ? "Modalità idee video ofc_alev_" : "Locale · \(selectedBrain.label) · italiano"
         case .thinking: return "Sto pensando in locale…"
         case .failed(let message): return message
         }
@@ -136,14 +170,16 @@ struct ContentView: View {
         }
     }
     private var microphoneButton: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 2) {
             Button {
                 speaker.stop()
                 speech.toggle { text in Task { await send(text) } }
             } label: {
-HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isListening, thinking: brain.state == .thinking)
+                HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isListening, thinking: brain.state == .thinking)
             }
-            Text(speech.isListening ? "Ti ascolto… tocca per inviare" : "Tocca e parla").font(.headline).foregroundStyle(.white.opacity(0.85))
+            .buttonStyle(.plain)
+            Text(speech.isListening ? "Ti ascolto… tocca per inviare" : "Tocca e parla")
+                .font(.subheadline.bold()).foregroundStyle(.white.opacity(0.85))
         }
     }
     private var inputBar: some View {
@@ -200,7 +236,7 @@ HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isLis
         }
         let result = await PhotoAnalyzer.analyze(image)
         messages.append(.init(role: .jarvis, text: result))
-        if voiceEnabled { speaker.speak(result, ultron: ultronMode) }
+        if voiceEnabled { speaker.speak(result, style: ultronMode ? .ultron : selectedVoice) }
     }
     @MainActor
     private func send(_ raw: String) async {
@@ -214,7 +250,7 @@ HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isLis
             catch { answer = "Errore locale: \(error.localizedDescription)" }
         }
         messages.append(.init(role: .jarvis, text: answer))
-        if voiceEnabled { speaker.speak(answer, ultron: ultronMode) }
+        if voiceEnabled { speaker.speak(answer, style: ultronMode ? .ultron : selectedVoice) }
         if continuousMode {
             let delay = voiceEnabled ? min(18.0, max(2.0, Double(answer.split(separator: " ").count) * 0.42)) : 0.6
             Task {
@@ -352,23 +388,25 @@ struct HologramCore: View {
             let t = timeline.date.timeIntervalSinceReferenceDate
             let speed = listening ? 2.4 : (thinking ? 1.6 : 0.55)
             ZStack {
-                Circle().fill(RadialGradient(colors: [accent.opacity(0.55), accent.opacity(0.12), .clear], center: .center, startRadius: 4, endRadius: 92))
+                Circle().fill(RadialGradient(colors: [accent.opacity(0.62), accent.opacity(0.16), .clear], center: .center, startRadius: 3, endRadius: 68))
                 ForEach(0..<4, id: \.self) { i in
                     Circle().trim(from: 0, to: [0.72, 0.48, 0.84, 0.36][i])
-                        .stroke(accent.opacity(0.95 - Double(i) * 0.16), style: StrokeStyle(lineWidth: i == 0 ? 4 : 2, lineCap: .round, dash: i == 2 ? [3, 7] : []))
-                        .frame(width: 112 + CGFloat(i * 28), height: 112 + CGFloat(i * 28))
+                        .stroke(accent.opacity(0.98 - Double(i) * 0.16), style: StrokeStyle(lineWidth: i == 0 ? 3.5 : 1.8, lineCap: .round, dash: i == 2 ? [3, 6] : []))
+                        .frame(width: 82 + CGFloat(i * 20), height: 82 + CGFloat(i * 20))
                         .rotationEffect(.degrees(t * speed * (i % 2 == 0 ? 34 : -26) + Double(i * 47)))
+                        .shadow(color: accent.opacity(0.55), radius: 5)
                 }
                 ForEach(0..<18, id: \.self) { i in
                     let angle = t * speed * 0.7 + Double(i) * .pi * 2 / 18
-                    Circle().fill(accent).frame(width: i % 3 == 0 ? 5 : 3, height: i % 3 == 0 ? 5 : 3)
-                        .offset(x: cos(angle) * 82, y: sin(angle) * 82).opacity(0.45 + 0.5 * abs(sin(t * 2 + Double(i))))
+                    Circle().fill(accent).frame(width: i % 3 == 0 ? 4 : 2.5, height: i % 3 == 0 ? 4 : 2.5)
+                        .offset(x: cos(angle) * 60, y: sin(angle) * 60).opacity(0.45 + 0.5 * abs(sin(t * 2 + Double(i))))
                 }
-                Circle().fill(accent.opacity(0.28)).frame(width: 72, height: 72).blur(radius: 2)
-                    .scaleEffect(1 + 0.08 * sin(t * (listening ? 7 : 2.2)))
-                Image(systemName: listening ? "stop.fill" : "mic.fill").font(.system(size: 42, weight: .bold)).foregroundStyle(.white)
-                    .shadow(color: accent, radius: 12)
-            }.frame(width: 205, height: 205)
+                Circle().fill(accent.opacity(0.34)).frame(width: 54, height: 54).blur(radius: 2)
+                    .scaleEffect(1 + 0.09 * sin(t * (listening ? 7 : 2.2)))
+                Circle().stroke(.white.opacity(0.22), lineWidth: 1).frame(width: 58, height: 58)
+                Image(systemName: listening ? "stop.fill" : "mic.fill").font(.system(size: 31, weight: .bold)).foregroundStyle(.white)
+                    .shadow(color: accent, radius: 10)
+            }.frame(width: 148, height: 148)
         }
     }
 }
