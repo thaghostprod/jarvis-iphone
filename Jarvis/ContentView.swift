@@ -15,6 +15,11 @@ struct ContentView: View {
     @State private var videoIdeasMode = false
     @State private var continuousMode = false
     @State private var showSettings = false
+    @State private var holdActive = false
+    @State private var holdLocked = false
+    @State private var holdCancelArmed = false
+    @State private var holdStart: Date?
+    @State private var holdDrag: CGSize = .zero
     @State private var selectedPhoto: PhotosPickerItem?
     @AppStorage("jarvis.allyAddress") private var allyAddress = "100.112.2.31"
     @AppStorage("jarvis.brainModel") private var brainModelRaw = BrainModel.uncensored4B.rawValue
@@ -170,16 +175,130 @@ struct ContentView: View {
         }
     }
     private var microphoneButton: some View {
-        VStack(spacing: 2) {
-            Button {
-                speaker.stop()
-                speech.toggle { text in Task { await send(text) } }
-            } label: {
-                HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isListening, thinking: brain.state == .thinking)
+        VStack(spacing: 6) {
+            if holdActive || holdLocked {
+                voiceNoteBar
             }
-            .buttonStyle(.plain)
-            Text(speech.isListening ? "Ti ascolto… tocca per inviare" : "Tocca e parla")
-                .font(.subheadline.bold()).foregroundStyle(.white.opacity(0.85))
+            ZStack(alignment: .trailing) {
+                HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isListening, thinking: brain.state == .thinking)
+                    .scaleEffect(holdActive ? 1.08 : 1.0)
+                    .offset(x: holdCancelArmed ? -26 : 0, y: holdLocked ? -8 : 0)
+                    .opacity(holdCancelArmed ? 0.45 : 1.0)
+                    .animation(.easeOut(duration: 0.15), value: holdActive)
+                    .animation(.easeOut(duration: 0.15), value: holdCancelArmed)
+                if holdActive && !holdLocked {
+                    VStack(spacing: 6) {
+                        Image(systemName: "lock.fill").font(.system(size: 17, weight: .bold))
+                        Image(systemName: "chevron.up").font(.system(size: 15, weight: .bold))
+                    }
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.vertical, 14).padding(.horizontal, 12)
+                    .background(Color.white.opacity(0.12), in: Capsule())
+                    .overlay(Capsule().stroke(accent.opacity(0.6)))
+                    .offset(x: 74, y: max(-58, min(0, holdDrag.height * 0.45)))
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(voiceNoteGesture)
+            Text(voiceNoteHint)
+                .font(.subheadline.bold()).foregroundStyle(holdCancelArmed ? .red : .white.opacity(0.85))
+        }
+    }
+    private var voiceNoteHint: String {
+        if holdLocked { return "Registrazione bloccata: invia o annulla" }
+        if holdCancelArmed { return "Rilascia per annullare" }
+        if holdActive { return "Rilascia per inviare · scorri su per bloccare" }
+        return "Tieni premuto e parla"
+    }
+    private var voiceNoteBar: some View {
+        HStack(spacing: 12) {
+            Circle().fill(.red).frame(width: 11, height: 11)
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Text(holdElapsedText).font(.headline.monospacedDigit()).foregroundStyle(.white)
+            }
+            if holdLocked {
+                Button {
+                    endVoiceNote(send: false)
+                } label: {
+                    Image(systemName: "trash.fill").foregroundStyle(.red)
+                        .padding(9).background(Color.white.opacity(0.10), in: Circle())
+                }
+                Spacer()
+                Text("Vocale bloccato").font(.caption.bold()).foregroundStyle(.white.opacity(0.7))
+                Spacer()
+                Button {
+                    endVoiceNote(send: true)
+                } label: {
+                    Image(systemName: "paperplane.fill").foregroundStyle(.white)
+                        .padding(10).background(accent, in: Circle())
+                }
+            } else {
+                Text(holdCancelArmed ? "Rilascia per annullare" : "Scorri per annullare")
+                    .font(.subheadline).foregroundStyle(holdCancelArmed ? .red : .white.opacity(0.65))
+                Image(systemName: "chevron.left").font(.caption.bold())
+                    .foregroundStyle(holdCancelArmed ? .red : .white.opacity(0.65))
+                    .offset(x: max(-34, min(0, holdDrag.width * 0.35)))
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(Color.white.opacity(0.08), in: Capsule())
+        .overlay(Capsule().stroke((holdCancelArmed ? Color.red : accent).opacity(0.55)))
+        .padding(.horizontal)
+    }
+    private var holdElapsedText: String {
+        guard let holdStart else { return "0:00" }
+        let seconds = max(0, Int(Date().timeIntervalSince(holdStart)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+    private var voiceNoteGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if holdLocked { return }
+                if !holdActive {
+                    holdActive = true
+                    holdCancelArmed = false
+                    holdStart = Date()
+                    speaker.stop()
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    speech.startHold { text in Task { await send(text) } }
+                }
+                holdDrag = value.translation
+                let cancelNow = value.translation.width < -90
+                if cancelNow != holdCancelArmed {
+                    holdCancelArmed = cancelNow
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                if value.translation.height < -90 && !cancelNow {
+                    holdLocked = true
+                    holdActive = false
+                    holdDrag = .zero
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+            }
+            .onEnded { _ in
+                if holdLocked { return }
+                endVoiceNote(send: !holdCancelArmed)
+            }
+    }
+    private func endVoiceNote(send shouldSend: Bool) {
+        let wasRecording = holdActive || holdLocked
+        holdActive = false
+        holdLocked = false
+        holdCancelArmed = false
+        holdDrag = .zero
+        holdStart = nil
+        guard wasRecording else { return }
+        if shouldSend {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            // Piccola attesa per l'ultima parola trascritta prima dell'invio.
+            Task {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                speech.releaseAndSend()
+            }
+        } else {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            speech.cancelRecording()
         }
     }
     private var inputBar: some View {

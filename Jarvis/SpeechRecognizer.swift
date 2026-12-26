@@ -23,6 +23,15 @@ final class SpeechRecognizer: NSObject, ObservableObject {
         finalHandler = onFinal
         if !isListening { start() }
     }
+    // Vocale stile WhatsApp: tieni premuto, rilascia per inviare.
+    func startHold(onFinal: @escaping (String) -> Void) {
+        finalHandler = onFinal
+        if !isListening { start() }
+    }
+    func releaseAndSend() {
+        if isListening { stopAndSend() }
+    }
+    func cancelRecording() { cancel() }
 
     private func start() {
         errorMessage = nil
