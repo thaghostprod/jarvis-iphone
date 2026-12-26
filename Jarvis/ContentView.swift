@@ -20,6 +20,8 @@ struct ContentView: View {
     @State private var holdCancelArmed = false
     @State private var holdStart: Date?
     @State private var holdDrag: CGSize = .zero
+    @State private var pressStart: Date?
+    @State private var pressOnLocked = false
     @State private var selectedPhoto: PhotosPickerItem?
     @AppStorage("jarvis.allyAddress") private var allyAddress = "100.112.2.31"
     @AppStorage("jarvis.brainModel") private var brainModelRaw = BrainModel.uncensored4B.rawValue
@@ -205,10 +207,10 @@ struct ContentView: View {
         }
     }
     private var voiceNoteHint: String {
-        if holdLocked { return "Registrazione bloccata: invia o annulla" }
+        if holdLocked { return "Tocca il microfono o l'aeroplanino per inviare" }
         if holdCancelArmed { return "Rilascia per annullare" }
         if holdActive { return "Rilascia per inviare · scorri su per bloccare" }
-        return "Tieni premuto e parla"
+        return "Tocca o tieni premuto e parla"
     }
     private var voiceNoteBar: some View {
         HStack(spacing: 12) {
@@ -254,6 +256,10 @@ struct ContentView: View {
     private var voiceNoteGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
+                if pressStart == nil {
+                    pressStart = Date()
+                    pressOnLocked = holdLocked
+                }
                 if holdLocked { return }
                 if !holdActive {
                     holdActive = true
@@ -276,8 +282,26 @@ struct ContentView: View {
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                 }
             }
-            .onEnded { _ in
+            .onEnded { value in
+                let pressDuration = pressStart.map { Date().timeIntervalSince($0) } ?? 1
+                let moved = max(abs(value.translation.width), abs(value.translation.height))
+                pressStart = nil
+                if pressOnLocked {
+                    pressOnLocked = false
+                    if pressDuration < 0.4 && moved < 24 {
+                        endVoiceNote(send: true)
+                    }
+                    return
+                }
                 if holdLocked { return }
+                // Tocco breve: inizia il vocale bloccato, mani libere.
+                if pressDuration < 0.4 && moved < 24 && !holdCancelArmed {
+                    holdLocked = true
+                    holdActive = false
+                    holdDrag = .zero
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    return
+                }
                 endVoiceNote(send: !holdCancelArmed)
             }
     }
