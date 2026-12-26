@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var voiceEnabled = true
     @State private var ultronMode = false
     @State private var videoIdeasMode = false
+    @State private var continuousMode = false
     @State private var showSettings = false
     @State private var selectedPhoto: PhotosPickerItem?
     @AppStorage("jarvis.allyAddress") private var allyAddress = "100.112.2.31"
@@ -26,6 +27,13 @@ struct ContentView: View {
             LinearGradient(colors: [ultronMode ? Color(red: 0.12, green: 0.01, blue: 0.01) : Color(red: 0.08, green: 0.01, blue: 0.16), .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             VStack(spacing: 12) {
                 header
+                dashboard
+                quickActions
+                if case .failed = brain.state {
+                    Button("Riprova download modello 4B in Wi-Fi") { Task { await brain.prepare() } }
+                        .font(.headline).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(accent, in: Capsule())
+                }
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 10) {
@@ -63,6 +71,50 @@ struct ContentView: View {
             Button { showSettings = true } label: { Image(systemName: "gearshape.fill").foregroundStyle(accent) }
             Toggle("Voce", isOn: $voiceEnabled).labelsHidden().tint(accent)
         }.padding(.horizontal)
+    }
+    private var dashboard: some View {
+        HStack(spacing: 8) {
+            statusCard("CERVELLO", "Uncensored 4B", "brain.head.profile")
+            statusCard("MEMORIA", "\(memory.items.count) ricordi", "memorychip")
+            statusCard("ALLY", "Comfy video", "desktopcomputer")
+            statusCard("VOCE", voiceEnabled ? "Professionale" : "Muta", "waveform")
+        }.padding(.horizontal)
+    }
+    private func statusCard(_ title: String, _ value: String, _ icon: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon).foregroundStyle(accent)
+            Text(title).font(.caption2.bold()).foregroundStyle(.white.opacity(0.55))
+            Text(value).font(.caption.bold()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+        }.frame(maxWidth: .infinity).padding(.vertical, 9)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.35)))
+    }
+    private var quickActions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                quickButton("Briefing", "sun.max.fill") { Task { await send("briefing") } }
+                quickButton("Idee video", "sparkles") { Task { await send("idee video virali per ofc_alev_") } }
+                quickButton("Genera video", "film.fill") { input = "genera video "; inputFocused = true }
+                quickButton("Memoria", "memorychip") { Task { await send("cosa ricordi") } }
+                quickButton(continuousMode ? "Stop mani libere" : "Mani libere", "ear.fill") { toggleContinuous() }
+                quickButton("Ultron", "eye.fill") { ultronMode.toggle() }
+            }.padding(.horizontal)
+        }
+    }
+    private func quickButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).font(.caption.bold()).foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(accent.opacity(0.22), in: Capsule())
+                .overlay(Capsule().stroke(accent.opacity(0.55)))
+        }
+    }
+    private func toggleContinuous() {
+        continuousMode.toggle()
+        if continuousMode {
+            speaker.stop()
+            speech.startListening { text in Task { await send(text) } }
+        } else { speech.cancel() }
     }
     private var statusText: String {
         switch brain.state {
@@ -113,6 +165,7 @@ HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isLis
                     Toggle("Ultron: voce grave e tono tagliente", isOn: $ultronMode)
                     Toggle("Idee video ofc_alev_", isOn: $videoIdeasMode)
                     Toggle("Voce risposte", isOn: $voiceEnabled)
+                    Toggle("Conversazione continua mani libere", isOn: $continuousMode)
                 }
                 Section("ROG Ally / Comfy") {
                     TextField("Indirizzo Tailscale Ally", text: $allyAddress).keyboardType(.decimalPad)
@@ -162,6 +215,15 @@ HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isLis
         }
         messages.append(.init(role: .jarvis, text: answer))
         if voiceEnabled { speaker.speak(answer, ultron: ultronMode) }
+        if continuousMode {
+            let delay = voiceEnabled ? min(18.0, max(2.0, Double(answer.split(separator: " ").count) * 0.42)) : 0.6
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                if continuousMode && !speech.isListening {
+                    speech.startListening { next in Task { await send(next) } }
+                }
+            }
+        }
     }
     private func llmPrompt(_ text: String) -> String {
         var prefix = memory.relevantContext(for: text)
@@ -206,6 +268,11 @@ HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isLis
     private func localCommand(_ text: String) async -> String? {
         let t = text.lowercased()
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "it_IT")
+        if t == "stop" || t == "fermati" { continuousMode = false; speech.cancel(); speaker.stop(); return "Mani libere fermato." }
+        if t == "briefing" {
+            formatter.dateFormat = "HH:mm"
+            return "Briefing alev: sono le \(formatter.string(from: Date())). \(DeviceTools.battery()) Memoria: \(memory.items.count) ricordi. Ally/Comfy pronta per video se Tailscale è attivo. Dimmi: idee video, genera video, calendario o promemoria."
+        }
         if t == "aiuto" || t.contains("cosa puoi fare") {
             return "Comandi: ricorda che…, cosa ricordi, dimentica…, promemoria tra 10 minuti…, timer 5 minuti, calendario, cerca contatto Mario, torcia accendi/spegni, batteria, copia risposta, apri YouTube/Instagram/Google/WhatsApp/Comfy, genera video [descrizione], traduci in inglese: …, riassumi testo incollato, idee video, modalità Ultron, modalità Jarvis."
         }
