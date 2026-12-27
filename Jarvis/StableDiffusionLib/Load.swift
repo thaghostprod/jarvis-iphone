@@ -128,6 +128,7 @@ enum FileKey {
 /// Finally use ``Image`` to save it to a file or convert to a CGImage for display.
 public struct StableDiffusionConfiguration: Sendable {
     public let id: String
+    public var localDirectory: URL? = nil
     let files: [FileKey: String]
     public let defaultParameters: @Sendable () -> EvaluateParameters
     let factory:
@@ -202,6 +203,18 @@ public struct StableDiffusionConfiguration: Sendable {
             return sd
         }
     )
+
+    /// Modello SDXL locale importato dall'utente (cartella diffusers).
+    public static func customSDXL(directory: URL, name: String) -> StableDiffusionConfiguration {
+        var configuration = presetSDXLTurbo
+        configuration = StableDiffusionConfiguration(
+            id: "local/\(name)",
+            files: configuration.files,
+            defaultParameters: { EvaluateParameters(cfgWeight: 7, steps: 20) },
+            factory: configuration.factory)
+        configuration.localDirectory = directory
+        return configuration
+    }
 
     /// See https://huggingface.co/stabilityai/stable-diffusion-2-1-base for the model details and license
     public static let presetStableDiffusion21Base = StableDiffusionConfiguration(
@@ -403,6 +416,11 @@ func resolve(client: HubClient, configuration: StableDiffusionConfiguration, key
 {
     guard let filename = configuration.files[key] else {
         preconditionFailure("configuration \(configuration.id) missing key: \(key)")
+    }
+    if let localDirectory = configuration.localDirectory {
+        let localURL = localDirectory.appendingPathComponent(filename)
+        if FileManager.default.fileExists(atPath: localURL.path) { return localURL }
+        throw StableDiffusionError.fileNotFound(filename)
     }
     guard let cache = client.cache else {
         throw StableDiffusionError.cacheNotConfigured

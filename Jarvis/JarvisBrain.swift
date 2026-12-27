@@ -43,6 +43,7 @@ final class JarvisBrain: ObservableObject {
     }
     @Published private(set) var state: State = .idle
     @Published private(set) var model: BrainModel = .uncensored4B
+    @Published private(set) var customModelID: String? = UserDefaults.standard.string(forKey: "customBrainModelID")
     private var session: ChatSession?
     private var isResponding = false
 
@@ -53,7 +54,7 @@ final class JarvisBrain: ObservableObject {
         state = .loading
         do {
             let container = try await #huggingFaceLoadModelContainer(
-                configuration: ModelConfiguration(id: selected.modelID)
+                configuration: ModelConfiguration(id: customModelID ?? selected.modelID)
             )
             session = ChatSession(
                 container,
@@ -72,7 +73,16 @@ final class JarvisBrain: ObservableObject {
         state = .idle
     }
 
+    func useCustomModel(id: String?) async {
+        guard !isResponding else { return }
+        customModelID = id
+        UserDefaults.standard.set(id, forKey: "customBrainModelID")
+        session = nil
+        await prepare(model: model)
+    }
+
     func switchModel(to selected: BrainModel) async {
+        if customModelID != nil { customModelID = nil; UserDefaults.standard.removeObject(forKey: "customBrainModelID"); session = nil }
         guard !isResponding else { return }
         guard selected != model || session == nil else { return }
         await prepare(model: selected)

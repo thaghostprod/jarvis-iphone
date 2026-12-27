@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 struct ContentView: View {
@@ -9,6 +10,10 @@ struct ContentView: View {
     @StateObject private var notes = NotesStore()
     @StateObject private var memory = MemoryStore()
     @StateObject private var imageGenerator = LocalImageGenerator()
+    @StateObject private var modelImport = ModelImportStore()
+    @State private var showModels = false
+    @State private var showFolderImporter = false
+    @State private var customBrainInput = ""
     @State private var messages: [ChatMessage] = [.init(role: .jarvis, text: "Ciao alev. Jarvis completo pronto. Di' aiuto per i comandi.")]
     @State private var input = ""
     @State private var voiceEnabled = true
@@ -92,6 +97,10 @@ struct ContentView: View {
             Task { await analyzePhoto(item) }
         }
         .sheet(isPresented: $showSettings) { settings }
+        .sheet(isPresented: $showModels) { modelsSheet }
+        .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { modelImport.importFolder(url) }
+        }
     }
 
     private var accent: Color { ultronMode ? .red : Color(red: 0.72, green: 0.28, blue: 1.0) }
@@ -107,6 +116,57 @@ struct ContentView: View {
             Toggle("Voce", isOn: $voiceEnabled).labelsHidden().tint(accent)
         }.padding(.horizontal)
     }
+
+    private var modelsSheet: some View {
+        NavigationStack {
+            List {
+                Section("Modello immagini") {
+                    Button {
+                        modelImport.selectedImageModel = nil
+                    } label: {
+                        HStack { Text("SDXL Turbo base (incluso)"); Spacer(); if modelImport.selectedImageModel == nil { Image(systemName: "checkmark") } }
+                    }
+                    ForEach(modelImport.imageModels, id: \.self) { name in
+                        HStack {
+                            Button(name) { modelImport.selectedImageModel = name }
+                            Spacer()
+                            if modelImport.selectedImageModel == name { Image(systemName: "checkmark") }
+                            Button(role: .destructive) { modelImport.delete(name) } label: { Image(systemName: "trash") }
+                        }
+                    }
+                    Button {
+                        showFolderImporter = true
+                    } label: { Label("Importa cartella modello SDXL…", systemImage: "folder.badge.plus") }
+                    Text("Formato diffusers: cartella con unet, text_encoder, text_encoder_2, vae, scheduler, tokenizer, tokenizer_2. Un singolo file .safetensors checkpoint non basta da solo.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Cervello personalizzato") {
+                    TextField("ID Hugging Face modello MLX, es. mlx-community/…", text: $customBrainInput)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    Button("Usa questo cervello") {
+                        let id = customBrainInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !id.isEmpty else { return }
+                        Task { await brain.useCustomModel(id: id) }
+                        showModels = false
+                    }
+                    if brain.customModelID != nil {
+                        Button("Torna ai cervelli inclusi", role: .destructive) {
+                            Task { await brain.useCustomModel(id: nil) }
+                            showModels = false
+                        }
+                    }
+                    Text("Solo modelli MLX compatibili iPhone (4-bit consigliati). Un modello troppo grande può chiudere l'app.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if !modelImport.message.isEmpty {
+                    Section { Text(modelImport.message).font(.footnote) }
+                }
+            }
+            .navigationTitle("Modelli")
+            .toolbar { Button("Chiudi") { showModels = false } }
+        }
+    }
+
     private var dashboard: some View {
         HStack(spacing: 8) {
             Menu {
@@ -161,6 +221,7 @@ struct ContentView: View {
                 quickButton("Idee video", "sparkles") { Task { await send("idee video virali per ofc_alev_") } }
                 quickButton("Genera video", "film.fill") { input = "genera video "; inputFocused = true }
                 quickButton("Genera immagine", "photo.fill") { input = "genera immagine "; inputFocused = true }
+                quickButton("Modelli", "shippingbox.fill") { showModels = true }
                 quickButton("Memoria", "memorychip") { Task { await send("cosa ricordi") } }
                 quickButton(continuousMode ? "Stop mani libere" : "Mani libere", "ear.fill") { toggleContinuous() }
                 quickButton("Ultron", "eye.fill") { ultronMode.toggle() }
@@ -526,6 +587,11 @@ struct ContentView: View {
             let prompt = String(text.dropFirst(prefix)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !prompt.isEmpty else { return "Dimmi cosa devo disegnare." }
             brain.unloadForImageGeneration()
+            if let selected = modelImport.selectedImageModel {
+                imageGenerator.useCustomModel(directory: modelImport.directory(for: selected), name: selected)
+            } else {
+                imageGenerator.useCustomModel(directory: nil, name: nil)
+            }
             return await imageGenerator.generate(prompt: prompt)
         }
         if t.hasPrefix("genera video ") || t.hasPrefix("crea video ") {

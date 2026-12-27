@@ -12,7 +12,18 @@ final class LocalImageGenerator: ObservableObject {
     @Published private(set) var status = ""
     @Published var image: UIImage?
 
-    private let configuration = StableDiffusionConfiguration.presetSDXLTurbo
+    private var configuration = StableDiffusionConfiguration.presetSDXLTurbo
+    private var isCustom = false
+
+    func useCustomModel(directory: URL?, name: String?) {
+        if let directory, let name {
+            configuration = .customSDXL(directory: directory, name: name)
+            isCustom = true
+        } else {
+            configuration = .presetSDXLTurbo
+            isCustom = false
+        }
+    }
 
     func generate(prompt: String) async -> String {
         guard !isGenerating else { return "Sto già generando un'immagine, aspetta." }
@@ -28,15 +39,15 @@ final class LocalImageGenerator: ObservableObject {
         Memory.memoryLimit = 3 * 1024 * 1024 * 1024
         let loadConfiguration = LoadConfiguration(float16: true, quantize: true)
         do {
-            status = "Scarico/carico SDXL Turbo locale (prima volta in Wi-Fi)…"
-            do {
+            status = isCustom ? "Carico il tuo modello immagini locale…" : "Scarico/carico SDXL Turbo locale (prima volta in Wi-Fi)…"
+            if !isCustom { do {
                 try await configuration.download { _ in }
             } catch {
                 let nsError = error as NSError
                 if !(nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorNotConnectedToInternet) {
                     throw error
                 }
-            }
+            } }
             let container = try ModelContainer<TextToImageGenerator>.createTextToImageGenerator(
                 configuration: configuration, loadConfiguration: loadConfiguration)
             await container.setConserveMemory(true)
@@ -45,7 +56,8 @@ final class LocalImageGenerator: ObservableObject {
                 var parameters = self.configuration.defaultParameters()
                 parameters.prompt = prompt
                 parameters.negativePrompt = ""
-                parameters.steps = 2
+                parameters.steps = isCustom ? 20 : 2
+                if isCustom { parameters.cfgWeight = 7 }
                 let latents: DenoiseIterator? = generator.generateLatents(parameters: parameters)
                 return (generator.detachedDecoder(), latents)
             } second: { decoder, latents in
