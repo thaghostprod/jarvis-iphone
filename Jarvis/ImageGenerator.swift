@@ -1,7 +1,6 @@
 import Combine
 import Foundation
 import MLX
-import StableDiffusion
 import UIKit
 
 // Generatore immagini locale su iPhone: SDXL Turbo via MLX, nessun filtro
@@ -58,7 +57,7 @@ final class ImageGenerator: ObservableObject {
                 }
                 guard let lastXt else { return nil }
                 let raster = (decoder(lastXt) * 255).asType(.uint8).squeezed()
-                return Image(raster).asCGImage()
+                return SDImage(raster).asCGImage()
             }
             guard let generated else { return "Immagine non generata, riprova." }
             image = UIImage(cgImage: generated)
