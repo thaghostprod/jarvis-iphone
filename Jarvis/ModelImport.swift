@@ -11,6 +11,7 @@ final class ModelImportStore: ObservableObject {
         didSet { UserDefaults.standard.set(selectedImageModel, forKey: "selectedImageModel") }
     }
     @Published var message = ""
+    @Published private(set) var isImporting = false
 
     static let requiredFiles = [
         "unet/config.json", "unet/diffusion_pytorch_model.safetensors",
@@ -58,17 +59,27 @@ final class ModelImportStore: ObservableObject {
             message = "Cartella non valida: mancano \(missing.prefix(3).joined(separator: ", "))\(missing.count > 3 ? " e altri \(missing.count - 3) file" : ""). Serve un modello SDXL in formato diffusers."
             return
         }
-        do {
-            let destination = directory(for: name)
-            if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
+        let destination = directory(for: name)
+        isImporting = true
+        message = "Importo «\(name)»… può metterci qualche minuto, non chiudere Jarvis."
+        Task.detached(priority: .userInitiated) {
+            do {
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    try FileManager.default.removeItem(at: destination)
+                }
+                try FileManager.default.copyItem(at: url, to: destination)
+                await MainActor.run {
+                    self.isImporting = false
+                    self.refresh()
+                    self.selectedImageModel = name
+                    self.message = "Modello immagini «\(name)» importato e selezionato."
+                }
+            } catch {
+                await MainActor.run {
+                    self.isImporting = false
+                    self.message = "Import fallito: \(error.localizedDescription)"
+                }
             }
-            try FileManager.default.copyItem(at: url, to: destination)
-            refresh()
-            selectedImageModel = name
-            message = "Modello immagini «\(name)» importato e selezionato."
-        } catch {
-            message = "Import fallito: \(error.localizedDescription)"
         }
     }
 

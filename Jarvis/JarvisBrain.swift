@@ -46,9 +46,13 @@ final class JarvisBrain: ObservableObject {
     @Published private(set) var customModelID: String? = UserDefaults.standard.string(forKey: "customBrainModelID")
     private var session: ChatSession?
     private var isResponding = false
+    private var isPreparing = false
 
     func prepare(model selected: BrainModel = .uncensored4B) async {
-        if session != nil && model == selected { return }
+        if isPreparing { return }
+        if session != nil && model == selected && customModelID == nil { return }
+        isPreparing = true
+        defer { isPreparing = false }
         model = selected
         session = nil
         state = .loading

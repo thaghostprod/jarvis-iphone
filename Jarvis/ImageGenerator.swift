@@ -41,7 +41,12 @@ final class LocalImageGenerator: ObservableObject {
         do {
             status = isCustom ? "Carico il tuo modello immagini locale…" : "Scarico/carico SDXL Turbo locale (prima volta in Wi-Fi)…"
             if !isCustom { do {
-                try await configuration.download { _ in }
+                try await configuration.download { progress in
+                    let percent = Int(progress.fractionCompleted * 100)
+                    Task { @MainActor in
+                        if percent < 100 { self.status = "Scarico modello immagini locale: \(percent)% (Wi-Fi, telefono in carica)" }
+                    }
+                }
             } catch {
                 let nsError = error as NSError
                 if !(nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorNotConnectedToInternet) {
@@ -58,13 +63,14 @@ final class LocalImageGenerator: ObservableObject {
                 var parameters = activeConfiguration.defaultParameters()
                 parameters.prompt = prompt
                 parameters.negativePrompt = ""
-                parameters.steps = activeCustom ? 20 : 2
-                if activeCustom { parameters.cfgWeight = 7 }
+                parameters.steps = activeCustom ? 12 : 2
+                if activeCustom { parameters.cfgWeight = 6 }
                 let latents: DenoiseIterator? = generator.generateLatents(parameters: parameters)
                 return (generator.detachedDecoder(), latents)
             } second: { decoder, latents in
+                guard let latents else { return nil }
                 var lastXt: MLXArray?
-                for xt in latents! {
+                for xt in latents {
                     lastXt = nil
                     eval(xt)
                     lastXt = xt
