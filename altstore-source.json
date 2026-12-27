@@ -38,25 +38,25 @@
       "category": "utilities",
       "developerName": "alev",
       "iconURL": "https://raw.githubusercontent.com/thaghostprod/jarvis-iphone/main/Jarvis/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
-      "localizedDescription": "Jarvis 1.3 build 11: generatore immagini locale iPhone senza filtri cloud, anti-crash quando pensa, vocali stile WhatsApp.",
+      "localizedDescription": "Jarvis 1.3 build 12: import modelli immagini SDXL e cervello MLX personalizzato, immagini locali, anti-crash, vocali stile WhatsApp.",
       "name": "Jarvis",
       "subtitle": "Assistente locale italiano",
       "tintColor": "B447FF",
       "versions": [
         {
-          "buildVersion": "11",
+          "buildVersion": "12",
           "date": "2026-12-26T17:30:00+01:00",
-          "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build11/Jarvis-unsigned.ipa",
-          "localizedDescription": "Jarvis 1.3 build 11: generatore immagini locale iPhone senza filtri cloud, anti-crash quando pensa, vocali stile WhatsApp.",
+          "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build12/Jarvis-unsigned.ipa",
+          "localizedDescription": "Jarvis 1.3 build 12: import modelli immagini SDXL e cervello MLX personalizzato, immagini locali, anti-crash, vocali stile WhatsApp.",
           "minOSVersion": "17.0",
-          "size": 11332839,
+          "size": 11364207,
           "version": "1.3"
         }
       ],
       "version": "1.3",
       "versionDate": "2026-12-26T17:30:00+01:00",
-      "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build11/Jarvis-unsigned.ipa",
-      "size": 11332839
+      "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build12/Jarvis-unsigned.ipa",
+      "size": 11364207
     }
   ],
   "description": "Jarvis locale per iPhone con voce, memoria e generatore video Ally.",
