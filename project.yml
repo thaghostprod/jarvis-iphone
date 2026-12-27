@@ -13,6 +13,9 @@ packages:
   swift-transformers:
     url: https://github.com/huggingface/swift-transformers
     version: 1.3.1
+  mlx-swift-examples:
+    url: https://github.com/ml-explore/mlx-swift-examples
+    branch: main
 targets:
   Jarvis:
     type: application
@@ -26,7 +29,7 @@ targets:
       properties:
         CFBundleDisplayName: Jarvis
         CFBundleShortVersionString: "1.3"
-        CFBundleVersion: "10"
+        CFBundleVersion: "11"
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -35,6 +38,7 @@ targets:
         NSSpeechRecognitionUsageDescription: "Jarvis trasforma la tua voce in testo italiano sul telefono, senza inviare l'audio a un server."
         NSCalendarsFullAccessUsageDescription: "Jarvis legge i prossimi eventi solo quando glielo chiedi."
         NSContactsUsageDescription: "Jarvis cerca un contatto solo quando glielo chiedi."
+        NSPhotoLibraryAddUsageDescription: "Jarvis salva nelle Foto solo le immagini generate che scegli tu."
         NSPhotoLibraryUsageDescription: "Jarvis analizza sul telefono solo la foto che scegli tu, con OCR e classificazione Vision locale."
         NSCameraUsageDescription: "Jarvis usa la torcia del telefono quando glielo chiedi."
         NSLocalNetworkUsageDescription: "Jarvis apre Comfy sulla tua ROG Ally tramite Tailscale quando glielo chiedi."
@@ -46,7 +50,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alev.jarvis
         MARKETING_VERSION: "1.3"
-        CURRENT_PROJECT_VERSION: "10"
+        CURRENT_PROJECT_VERSION: "11"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -71,3 +75,7 @@ targets:
         product: HuggingFace
       - package: swift-transformers
         product: Tokenizers
+      - package: mlx-swift-examples
+        product: StableDiffusion
+      - package: mlx-swift-examples
+        product: MLX

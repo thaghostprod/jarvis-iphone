@@ -8,6 +8,7 @@ struct ContentView: View {
     @StateObject private var speaker = Speaker()
     @StateObject private var notes = NotesStore()
     @StateObject private var memory = MemoryStore()
+    @StateObject private var imageGenerator = ImageGenerator()
     @State private var messages: [ChatMessage] = [.init(role: .jarvis, text: "Ciao alev. Jarvis completo pronto. Di' aiuto per i comandi.")]
     @State private var input = ""
     @State private var voiceEnabled = true
@@ -56,6 +57,29 @@ struct ContentView: View {
                     }
                 }
                 if let error = speech.errorMessage { Text(error).font(.footnote).foregroundStyle(.orange).padding(.horizontal) }
+                if imageGenerator.isGenerating {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(accent)
+                        Text(imageGenerator.status).font(.caption.bold()).foregroundStyle(.white.opacity(0.85))
+                    }.padding(.horizontal)
+                }
+                if let generated = imageGenerator.image {
+                    VStack(spacing: 8) {
+                        Image(uiImage: generated).resizable().scaledToFit()
+                            .frame(maxHeight: 300)
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(accent.opacity(0.55)))
+                        HStack(spacing: 10) {
+                            Button {
+                                UIImageWriteToSavedPhotosAlbum(generated, nil, nil, nil)
+                                messages.append(.init(role: .jarvis, text: "Immagine salvata nelle Foto."))
+                            } label: { Label("Salva nelle Foto", systemImage: "square.and.arrow.down").font(.caption.bold()) }
+                            Button {
+                                imageGenerator.image = nil
+                            } label: { Label("Chiudi", systemImage: "xmark.circle").font(.caption.bold()) }
+                        }.foregroundStyle(.white)
+                    }.padding(.horizontal)
+                }
                 microphoneButton
                 inputBar
             }.padding(.vertical, 10)
@@ -136,6 +160,7 @@ struct ContentView: View {
                 quickButton("Briefing", "sun.max.fill") { Task { await send("briefing") } }
                 quickButton("Idee video", "sparkles") { Task { await send("idee video virali per ofc_alev_") } }
                 quickButton("Genera video", "film.fill") { input = "genera video "; inputFocused = true }
+                quickButton("Genera immagine", "photo.fill") { input = "genera immagine "; inputFocused = true }
                 quickButton("Memoria", "memorychip") { Task { await send("cosa ricordi") } }
                 quickButton(continuousMode ? "Stop mani libere" : "Mani libere", "ear.fill") { toggleContinuous() }
                 quickButton("Ultron", "eye.fill") { ultronMode.toggle() }
@@ -495,6 +520,13 @@ struct ContentView: View {
         if t.contains("copia") && t.contains("risposta") {
             guard let last = messages.last(where: { $0.role == .jarvis }) else { return "Nessuna risposta da copiare." }
             UIPasteboard.general.string = last.text; return "Ultima risposta copiata."
+        }
+        if t.hasPrefix("genera immagine ") || t.hasPrefix("crea immagine ") || t.hasPrefix("disegna ") {
+            let prefix = t.hasPrefix("genera immagine ") ? 16 : (t.hasPrefix("crea immagine ") ? 14 : 8)
+            let prompt = String(text.dropFirst(prefix)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !prompt.isEmpty else { return "Dimmi cosa devo disegnare." }
+            brain.unloadForImageGeneration()
+            return await imageGenerator.generate(prompt: prompt)
         }
         if t.hasPrefix("genera video ") || t.hasPrefix("crea video ") {
             let prompt = String(text.dropFirst(t.hasPrefix("genera video ") ? 13 : 11)).trimmingCharacters(in: .whitespacesAndNewlines)

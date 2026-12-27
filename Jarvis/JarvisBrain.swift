@@ -66,6 +66,12 @@ final class JarvisBrain: ObservableObject {
         }
     }
 
+    func unloadForImageGeneration() {
+        guard !isResponding else { return }
+        session = nil
+        state = .idle
+    }
+
     func switchModel(to selected: BrainModel) async {
         guard !isResponding else { return }
         guard selected != model || session == nil else { return }
