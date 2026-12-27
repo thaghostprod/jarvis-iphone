@@ -1,1 +1,69 @@
-{"apps": [{"appPermissions": {"entitlements": [], "privacy": [{"name": "NSMicrophoneUsageDescription", "usageDescription": "Jarvis usa il microfono per ascoltare i comandi vocali."}, {"name": "NSSpeechRecognitionUsageDescription", "usageDescription": "Jarvis riconosce la voce in italiano sul dispositivo."}, {"name": "NSCalendarsUsageDescription", "usageDescription": "Jarvis legge i prossimi eventi se lo chiedi."}, {"name": "NSContactsUsageDescription", "usageDescription": "Jarvis cerca contatti se lo chiedi."}, {"name": "NSPhotoLibraryUsageDescription", "usageDescription": "Jarvis analizza foto scelte da te."}, {"name": "NSCameraUsageDescription", "usageDescription": "Jarvis usa la torcia e la fotocamera se lo chiedi."}, {"name": "NSLocalNetworkUsageDescription", "usageDescription": "Jarvis raggiunge Comfy sulla ROG Ally nella rete privata."}]}, "bundleIdentifier": "com.alev.jarvis", "category": "utilities", "developerName": "alev", "iconURL": "https://raw.githubusercontent.com/thaghostprod/jarvis-iphone/main/Jarvis/Assets.xcassets/AppIcon.appiconset/icon-1024.png", "localizedDescription": "Jarvis locale per iPhone: voce professionale, memoria, ragionamento, modello uncensored 4B, icona occhio AI e generatore video Ally.", "name": "Jarvis", "subtitle": "Assistente locale italiano", "tintColor": "B447FF", "versions": [{"buildVersion": "10", "date": "2026-12-26T17:30:00+01:00", "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build10/Jarvis-unsigned.ipa", "localizedDescription": "Anti-crash quando Jarvis pensa: cache modello svuotata a ogni risposta, contesto e lunghezza risposta limitati, niente doppie richieste.", "minOSVersion": "17.0", "size": 11199339, "version": "1.3"}]}], "description": "Jarvis locale per iPhone con voce, memoria e generatore video Ally.", "iconURL": "https://raw.githubusercontent.com/thaghostprod/jarvis-iphone/main/Jarvis/Assets.xcassets/AppIcon.appiconset/icon-1024.png", "identifier": "com.alev.jarvis.source", "name": "Jarvis di alev", "news": [], "subtitle": "Aggiornamenti Jarvis personale", "website": "https://github.com/thaghostprod/jarvis-iphone"}
+{
+  "apps": [
+    {
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": [
+          {
+            "name": "NSMicrophoneUsageDescription",
+            "usageDescription": "Jarvis usa il microfono per ascoltare i comandi vocali."
+          },
+          {
+            "name": "NSSpeechRecognitionUsageDescription",
+            "usageDescription": "Jarvis riconosce la voce in italiano sul dispositivo."
+          },
+          {
+            "name": "NSCalendarsUsageDescription",
+            "usageDescription": "Jarvis legge i prossimi eventi se lo chiedi."
+          },
+          {
+            "name": "NSContactsUsageDescription",
+            "usageDescription": "Jarvis cerca contatti se lo chiedi."
+          },
+          {
+            "name": "NSPhotoLibraryUsageDescription",
+            "usageDescription": "Jarvis analizza foto scelte da te."
+          },
+          {
+            "name": "NSCameraUsageDescription",
+            "usageDescription": "Jarvis usa la torcia e la fotocamera se lo chiedi."
+          },
+          {
+            "name": "NSLocalNetworkUsageDescription",
+            "usageDescription": "Jarvis raggiunge Comfy sulla ROG Ally nella rete privata."
+          }
+        ]
+      },
+      "bundleIdentifier": "com.alev.jarvis",
+      "category": "utilities",
+      "developerName": "alev",
+      "iconURL": "https://raw.githubusercontent.com/thaghostprod/jarvis-iphone/main/Jarvis/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "localizedDescription": "Jarvis 1.3 build 11: generatore immagini locale iPhone senza filtri cloud, anti-crash quando pensa, vocali stile WhatsApp.",
+      "name": "Jarvis",
+      "subtitle": "Assistente locale italiano",
+      "tintColor": "B447FF",
+      "versions": [
+        {
+          "buildVersion": "11",
+          "date": "2026-12-26T17:30:00+01:00",
+          "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build11/Jarvis-unsigned.ipa",
+          "localizedDescription": "Jarvis 1.3 build 11: generatore immagini locale iPhone senza filtri cloud, anti-crash quando pensa, vocali stile WhatsApp.",
+          "minOSVersion": "17.0",
+          "size": 11332839,
+          "version": "1.3"
+        }
+      ],
+      "version": "1.3",
+      "versionDate": "2026-12-26T17:30:00+01:00",
+      "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build11/Jarvis-unsigned.ipa",
+      "size": 11332839
+    }
+  ],
+  "description": "Jarvis locale per iPhone con voce, memoria e generatore video Ally.",
+  "iconURL": "https://raw.githubusercontent.com/thaghostprod/jarvis-iphone/main/Jarvis/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "identifier": "com.alev.jarvis.source",
+  "name": "Jarvis di alev",
+  "news": [],
+  "subtitle": "Aggiornamenti Jarvis personale",
+  "website": "https://github.com/thaghostprod/jarvis-iphone"
+}
