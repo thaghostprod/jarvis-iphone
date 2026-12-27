@@ -7,7 +7,7 @@ import UIKit
 // cloud e nessun blocco del prompt dentro Jarvis. Prima generazione scarica
 // il modello in Wi-Fi; poi gira sul telefono.
 @MainActor
-final class ImageGenerator: ObservableObject {
+final class LocalImageGenerator: ObservableObject {
     @Published private(set) var isGenerating = false
     @Published private(set) var status = ""
     @Published var image: UIImage?

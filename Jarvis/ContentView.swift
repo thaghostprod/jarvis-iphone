@@ -8,7 +8,7 @@ struct ContentView: View {
     @StateObject private var speaker = Speaker()
     @StateObject private var notes = NotesStore()
     @StateObject private var memory = MemoryStore()
-    @StateObject private var imageGenerator = ImageGenerator()
+    @StateObject private var imageGenerator = LocalImageGenerator()
     @State private var messages: [ChatMessage] = [.init(role: .jarvis, text: "Ciao alev. Jarvis completo pronto. Di' aiuto per i comandi.")]
     @State private var input = ""
     @State private var voiceEnabled = true
