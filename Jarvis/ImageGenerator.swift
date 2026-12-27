@@ -52,12 +52,14 @@ final class LocalImageGenerator: ObservableObject {
                 configuration: configuration, loadConfiguration: loadConfiguration)
             await container.setConserveMemory(true)
             status = "Genero immagine in locale…"
+            let activeConfiguration = configuration
+            let activeCustom = isCustom
             let generated: CGImage? = try await container.performTwoStage { generator in
-                var parameters = self.configuration.defaultParameters()
+                var parameters = activeConfiguration.defaultParameters()
                 parameters.prompt = prompt
                 parameters.negativePrompt = ""
-                parameters.steps = isCustom ? 20 : 2
-                if isCustom { parameters.cfgWeight = 7 }
+                parameters.steps = activeCustom ? 20 : 2
+                if activeCustom { parameters.cfgWeight = 7 }
                 let latents: DenoiseIterator? = generator.generateLatents(parameters: parameters)
                 return (generator.detachedDecoder(), latents)
             } second: { decoder, latents in
