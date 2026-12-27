@@ -22,7 +22,7 @@ enum ImageError: LocalizedError {
 }
 
 /// Conversion utilities for moving between `MLXArray`, `CGImage` and files.
-public struct Image {
+public struct SDImage {
 
     public let data: MLXArray
 
