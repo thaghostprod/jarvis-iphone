@@ -85,8 +85,7 @@ struct ContentView: View {
                         }.foregroundStyle(.white)
                     }.padding(.horizontal)
                 }
-                microphoneButton
-                inputBar
+                composerBar
             }.padding(.vertical, 10)
         }
         .preferredColorScheme(.dark)
@@ -262,35 +261,63 @@ struct ContentView: View {
             if message.role == .jarvis { Spacer(minLength: 42) }
         }
     }
-    private var microphoneButton: some View {
+    // Barra unica stile WhatsApp: campo testo e microfono integrati.
+    private var composerBar: some View {
         VStack(spacing: 6) {
             if holdActive || holdLocked {
-                voiceNoteBar
+                Text(voiceNoteHint)
+                    .font(.caption.bold()).foregroundStyle(holdCancelArmed ? .red : .white.opacity(0.85))
             }
-            ZStack(alignment: .trailing) {
-                HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isListening, thinking: brain.state == .thinking)
-                    .scaleEffect(holdActive ? 1.08 : 1.0)
-                    .offset(x: holdCancelArmed ? -26 : 0, y: holdLocked ? -8 : 0)
-                    .opacity(holdCancelArmed ? 0.45 : 1.0)
-                    .animation(.easeOut(duration: 0.15), value: holdActive)
-                    .animation(.easeOut(duration: 0.15), value: holdCancelArmed)
-                if holdActive && !holdLocked {
-                    VStack(spacing: 6) {
-                        Image(systemName: "lock.fill").font(.system(size: 17, weight: .bold))
-                        Image(systemName: "chevron.up").font(.system(size: 15, weight: .bold))
+            HStack(alignment: .bottom, spacing: 8) {
+                if holdActive || holdLocked {
+                    voiceNoteBar
+                } else {
+                    TextField("Scrivi a Jarvis…", text: $input, axis: .vertical)
+                        .focused($inputFocused).lineLimit(1...4)
+                        .padding(.horizontal, 14).padding(.vertical, 11)
+                        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 22))
+                        .overlay(RoundedRectangle(cornerRadius: 22).stroke(accent.opacity(0.35)))
+                        .foregroundStyle(.white)
+                }
+                if !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !holdActive && !holdLocked {
+                    Button {
+                        let text = input; input = ""; inputFocused = false
+                        Task { await send(text) }
+                    } label: {
+                        Image(systemName: "arrow.up").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 46, height: 46).background(accent, in: Circle())
                     }
-                    .foregroundStyle(.white.opacity(0.9))
-                    .padding(.vertical, 14).padding(.horizontal, 12)
-                    .background(Color.white.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().stroke(accent.opacity(0.6)))
-                    .offset(x: 74, y: max(-58, min(0, holdDrag.height * 0.45)))
+                    .disabled(brain.state == .thinking)
+                } else {
+                    micButton
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(voiceNoteGesture)
-            Text(voiceNoteHint)
-                .font(.subheadline.bold()).foregroundStyle(holdCancelArmed ? .red : .white.opacity(0.85))
+            .padding(.horizontal)
         }
+    }
+    private var micButton: some View {
+        ZStack(alignment: .trailing) {
+            HologramCore(accent: speech.isListening ? .red : accent, listening: speech.isListening, thinking: brain.state == .thinking)
+                .scaleEffect(holdActive ? 0.46 : 0.42)
+                .frame(width: 62, height: 62)
+                .offset(x: holdCancelArmed ? -18 : 0, y: holdLocked ? -4 : 0)
+                .opacity(holdCancelArmed ? 0.45 : 1.0)
+                .animation(.easeOut(duration: 0.15), value: holdActive)
+                .animation(.easeOut(duration: 0.15), value: holdCancelArmed)
+            if holdActive && !holdLocked {
+                VStack(spacing: 4) {
+                    Image(systemName: "lock.fill").font(.system(size: 14, weight: .bold))
+                    Image(systemName: "chevron.up").font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(.white.opacity(0.9))
+                .padding(.vertical, 10).padding(.horizontal, 9)
+                .background(Color.white.opacity(0.12), in: Capsule())
+                .overlay(Capsule().stroke(accent.opacity(0.6)))
+                .offset(x: 6, y: max(-86, min(-46, -46 + holdDrag.height * 0.45)))
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(voiceNoteGesture)
     }
     private var voiceNoteHint: String {
         if holdLocked { return "Tocca il microfono o l'aeroplanino per inviare" }
@@ -332,7 +359,6 @@ struct ContentView: View {
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(Color.white.opacity(0.08), in: Capsule())
         .overlay(Capsule().stroke((holdCancelArmed ? Color.red : accent).opacity(0.55)))
-        .padding(.horizontal)
     }
     private var holdElapsedText: String {
         guard let holdStart else { return "0:00" }
@@ -410,18 +436,6 @@ struct ContentView: View {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             speech.cancelRecording()
         }
-    }
-    private var inputBar: some View {
-        HStack(spacing: 10) {
-            TextField("Scrivi a Jarvis…", text: $input, axis: .vertical)
-                .focused($inputFocused).lineLimit(1...4).padding(12)
-                .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 16)).foregroundStyle(.white)
-            Button {
-                let text = input; input = ""; inputFocused = false
-                Task { await send(text) }
-            } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 38)).foregroundStyle(accent) }
-            .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || brain.state == .thinking)
-        }.padding(.horizontal)
     }
     private var settings: some View {
         NavigationStack {

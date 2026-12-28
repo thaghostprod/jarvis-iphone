@@ -15,6 +15,7 @@ final class SpeechRecognizer: NSObject, ObservableObject {
     private var task: SFSpeechRecognitionTask?
 
     private var finalHandler: ((String) -> Void)?
+    private var retriedActivation = false
     func toggle(onFinal: @escaping (String) -> Void) {
         finalHandler = onFinal
         isListening ? stopAndSend() : start()
@@ -34,6 +35,7 @@ final class SpeechRecognizer: NSObject, ObservableObject {
     func cancelRecording() { cancel() }
 
     private func start() {
+        retriedActivation = false
         errorMessage = nil
         transcript = ""
         SFSpeechRecognizer.requestAuthorization { [weak self] status in
@@ -67,7 +69,7 @@ final class SpeechRecognizer: NSObject, ObservableObject {
         }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
@@ -90,8 +92,16 @@ final class SpeechRecognizer: NSObject, ObservableObject {
                 }
             }
         } catch {
-            errorMessage = "Microfono non avviato: \(error.localizedDescription)"
             stopAudioOnly()
+            if !retriedActivation {
+                retriedActivation = true
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    self.beginRecording()
+                }
+            } else {
+                errorMessage = "Microfono non avviato: chiudi altre app che usano audio e riprova."
+            }
         }
     }
 
