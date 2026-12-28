@@ -597,8 +597,31 @@ struct ContentView: View {
             expr = expr.replacingOccurrences(of: "%", with: "/100")
         }
         let allowed = CharacterSet(charactersIn: "0123456789.+-*/() ")
-        guard !expr.trimmingCharacters(in: .whitespaces).isEmpty,
+        let compact = expr.replacingOccurrences(of: " ", with: "")
+        guard !compact.isEmpty,
               expr.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        // Validazione prima di NSExpression: parentesi bilanciate, niente
+        // operatori doppi o finali, altrimenti l'espressione può far chiudere l'app.
+        var depth = 0
+        var previousWasOperator = true
+        for ch in compact {
+            if ch == "(" { depth += 1; previousWasOperator = true; continue }
+            if ch == ")" {
+                depth -= 1
+                if depth < 0 || previousWasOperator { return nil }
+                previousWasOperator = false
+                continue
+            }
+            if "+-*/".contains(ch) {
+                if previousWasOperator && ch != "-" { return nil }
+                previousWasOperator = true
+                continue
+            }
+            previousWasOperator = false
+        }
+        guard depth == 0, !previousWasOperator else { return nil }
+        // Numeri come decimali: 7/2 deve fare 3,5, non 3.
+        expr = compact.replacingOccurrences(of: "(?<![0-9.])([0-9]+)(?![0-9.])", with: "$1.0", options: .regularExpression)
         let value = NSExpression(format: expr).expressionValue(with: nil, context: nil) as? NSNumber
         guard let number = value?.doubleValue, number.isFinite else { return nil }
         let formatter = NumberFormatter()
@@ -634,7 +657,7 @@ struct ContentView: View {
             let count = memory.forget(matching: value)
             return count == 0 ? "Non ho trovato quel ricordo." : "Dimenticati \(count) ricordi."
         }
-        if t.hasPrefix("calcola ") || t.hasPrefix("quanto fa ") || t.hasPrefix("quant'è ") || t.hasPrefix("quante ") && t.contains("%") {
+        if t.hasPrefix("calcola ") || t.hasPrefix("quanto fa ") || t.hasPrefix("quant'è ") || (t.hasPrefix("quante ") && t.contains("%")) {
             if let result = Self.calculate(text) { return result }
         }
         if t.contains("timer") {

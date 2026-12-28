@@ -158,9 +158,13 @@ final class JarvisBrain: ObservableObject {
             let reviewPrompt = "Controlla questa risposta in italiano: correggi errori, numeri inventati, contraddizioni con la richiesta e frasi inutili. Rispondi solo con la versione corretta, breve, senza spiegare le correzioni.\n\nRichiesta e contesto:\n" + String(capped.suffix(1800)) + "\n\nRisposta da controllare:\n" + String(answer.prefix(1800)) + "\n/no_think"
             if let reviewed = try? await check.respond(to: reviewPrompt) {
                 let cleaned = Self.clean(reviewed)
-                if cleaned.count >= 20 { answer = cleaned }
+                // Accetta la revisione solo se non ha tagliato la risposta a metà.
+                if cleaned.count >= 20 && cleaned.count * 5 >= answer.count * 2 { answer = cleaned }
             }
             await check.clear()
+        }
+        if answer.isEmpty {
+            return "Non sono riuscito a formulare la risposta. Riprova con una frase più corta."
         }
         return answer
     }
@@ -169,7 +173,11 @@ final class JarvisBrain: ObservableObject {
         var result = text
         if let end = result.range(of: "</think>") {
             result = String(result[end.upperBound...])
+        } else if result.contains("<think>") {
+            // Pensiero troncato senza chiusura: non mostrarlo come risposta.
+            return ""
         }
+        result = result.replacingOccurrences(of: "<think>", with: "")
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
