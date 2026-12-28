@@ -511,17 +511,31 @@ struct ContentView: View {
         if ultronMode { prefix += "Modalità Ultron: rispondi in italiano, freddo, tagliente, superiore, ma utile e senza minacce reali.\n" }
         if videoIdeasMode { prefix += "Modalità idee video per Instagram ofc_alev_: proponi hook nei primi 2 secondi, storia completa breve, dialoghi divertenti, caption con domanda. Niente scene casuali.\n" }
         if !conversationSummary.isEmpty { prefix += "Riassunto conversazione precedente:\n" + conversationSummary + "\n" }
-        let history = messages.suffix(6).map { ($0.role == .user ? "alev: " : "Jarvis: ") + String($0.text.prefix(320)) }.joined(separator: "\n")
+        var historyLines: [String] = []
+        for message in messages.suffix(6) {
+            let who: String = message.role == .user ? "alev: " : "Jarvis: "
+            historyLines.append(who + String(message.text.prefix(320)))
+        }
+        let history: String = historyLines.joined(separator: "\n")
         return prefix + "Conversazione recente:\n" + history + "\nControlla coerenza con riassunto, memoria e conversazione, poi rispondi solo con la conclusione utile in italiano. Se manca un dato importante, fai una sola domanda breve.\nRichiesta: " + text
     }
 
     private func promptKind(_ text: String) -> PromptKind {
-        let t = text.lowercased()
-        if videoIdeasMode || t.contains("idea") || t.contains("idee") || t.contains("storia") || t.contains("scrivi") || t.contains("invent") { return .creative }
-        let complexMarkers = ["perché", "perche", "come faccio", "come posso", "spiega", "confronta", "differenza", "piano", "strategia", "problema", "errore", "non funziona", "migliora", "analizza", "conviene"]
-        if text.count > 180 || complexMarkers.contains(where: { t.contains($0) }) { return .complex }
-        let factualMarkers = ["quanto", "quanti", "quando", "dove", "chi è", "chi e", "cos'è", "cos e", "traduc", "riassumi"]
-        if factualMarkers.contains(where: { t.contains($0) }) { return .factual }
+        let t: String = text.lowercased()
+        if videoIdeasMode { return .creative }
+        let creativeMarkers: [String] = ["idea", "idee", "storia", "scrivi", "invent"]
+        for marker in creativeMarkers {
+            if t.contains(marker) { return .creative }
+        }
+        let complexMarkers: [String] = ["perché", "perche", "come faccio", "come posso", "spiega", "confronta", "differenza", "piano", "strategia", "problema", "errore", "non funziona", "migliora", "analizza", "conviene"]
+        if text.count > 180 { return .complex }
+        for marker in complexMarkers {
+            if t.contains(marker) { return .complex }
+        }
+        let factualMarkers: [String] = ["quanto", "quanti", "quando", "dove", "chi è", "chi e", "cos'è", "cos e", "traduc", "riassumi"]
+        for marker in factualMarkers {
+            if t.contains(marker) { return .factual }
+        }
         return .normal
     }
     private func updateConversationSummary() {
@@ -529,7 +543,11 @@ struct ContentView: View {
         // Tiene gli scambi più vecchi in forma corta, gli ultimi 6 restano interi nel prompt.
         guard messages.count > 8 else { return }
         let older = messages.dropLast(6).suffix(14)
-        let lines = older.map { ($0.role == .user ? "alev: " : "Jarvis: ") + String($0.text.prefix(140)) }
+        var lines: [String] = []
+        for message in older {
+            let who: String = message.role == .user ? "alev: " : "Jarvis: "
+            lines.append(who + String(message.text.prefix(140)))
+        }
         conversationSummary = String(lines.joined(separator: "\n").suffix(1400))
     }
     private func transformedPrompt(_ text: String) -> String {
@@ -569,14 +587,14 @@ struct ContentView: View {
         var expr = text.lowercased()
         for marker in ["calcola", "quanto fa", "quant'è", "quante"] { expr = expr.replacingOccurrences(of: marker, with: " ") }
         expr = expr.replacingOccurrences(of: ",", with: ".")
-            .replacingOccurrences(of: "x", with: "*")
-            .replacingOccurrences(of: "×", with: "*")
-            .replacingOccurrences(of: "÷", with: "/")
-            .replacingOccurrences(of: ":", with: "/")
+        expr = expr.replacingOccurrences(of: "x", with: "*")
+        expr = expr.replacingOccurrences(of: "×", with: "*")
+        expr = expr.replacingOccurrences(of: "÷", with: "/")
+        expr = expr.replacingOccurrences(of: ":", with: "/")
         // Percentuale: "20% di 150" -> 20/100*150
         if expr.contains("%") {
             expr = expr.replacingOccurrences(of: "% di ", with: "/100*")
-                .replacingOccurrences(of: "%", with: "/100")
+            expr = expr.replacingOccurrences(of: "%", with: "/100")
         }
         let allowed = CharacterSet(charactersIn: "0123456789.+-*/() ")
         guard !expr.trimmingCharacters(in: .whitespaces).isEmpty,

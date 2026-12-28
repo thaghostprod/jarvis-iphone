@@ -23,20 +23,29 @@ final class MemoryStore: ObservableObject {
     func relevantContext(for query: String) -> String {
         guard !items.isEmpty else { return "" }
         let stop: Set<String> = ["come", "cosa", "questo", "questa", "quello", "della", "delle", "degli", "sono", "vorrei", "puoi", "fai", "dimmi", "jarvis", "alev"]
-        let words = Set(query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 3 && !stop.contains($0) })
-        let scored = items.enumerated().map { index, item -> (score: Double, index: Int, item: MemoryItem) in
-            let text = item.text.lowercased()
-            var score = 0.0
-            for word in words {
-                if text.contains(word) { score += 2 }
-                else if word.count > 5 && text.contains(String(word.prefix(5))) { score += 1 }
-            }
-            // Recenza leggera: a pari rilevanza vince il ricordo più nuovo.
-            score += Double(index) / Double(max(items.count, 1)) * 0.5
-            return (score, index, item)
+        var words: Set<String> = []
+        for part in query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+            let word = String(part)
+            if word.count > 3 && !stop.contains(word) { words.insert(word) }
         }
-        let relevant = scored.filter { $0.score >= 2 }.sorted { ($0.score, $0.index) > ($1.score, $1.index) }.prefix(8).map(\.item)
-        let chosen = relevant.isEmpty ? Array(items.suffix(6)) : relevant
+        var scored: [(score: Double, index: Int, item: MemoryItem)] = []
+        for (index, item) in items.enumerated() {
+            let text: String = item.text.lowercased()
+            var score: Double = 0
+            for word in words {
+                if text.contains(word) {
+                    score += 2
+                } else if word.count > 5 && text.contains(String(word.prefix(5))) {
+                    score += 1
+                }
+            }
+            score += Double(index) / Double(max(items.count, 1)) * 0.5
+            scored.append((score: score, index: index, item: item))
+        }
+        var relevant: [MemoryItem] = []
+        let sorted = scored.filter { $0.score >= 2 }.sorted { $0.score > $1.score }
+        for entry in sorted.prefix(8) { relevant.append(entry.item) }
+        let chosen: [MemoryItem] = relevant.isEmpty ? Array(items.suffix(6)) : relevant
         return "Memoria locale pertinente di alev:\n" + chosen.map { "- \(String($0.text.prefix(240)))" }.joined(separator: "\n") + "\nUsa la memoria solo se pertinente, non ripeterla senza motivo.\n"
     }
     func forget(matching query: String) -> Int {
