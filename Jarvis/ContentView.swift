@@ -29,6 +29,7 @@ struct ContentView: View {
     @State private var pressStart: Date?
     @State private var pressOnLocked = false
     @State private var selectedPhoto: PhotosPickerItem?
+    @AppStorage("jarvis.conversationSummary") private var conversationSummary = ""
     @AppStorage("jarvis.allyAddress") private var allyAddress = "100.112.2.31"
     @AppStorage("jarvis.brainModel") private var brainModelRaw = BrainModel.uncensored4B.rawValue
     @AppStorage("jarvis.voiceStyle") private var voiceStyleRaw = VoiceStyle.professionale.rawValue
@@ -489,10 +490,11 @@ struct ContentView: View {
         let answer: String
         if let local = await localCommand(text) { answer = local }
         else {
-            do { answer = try await brain.respond(to: llmPrompt(transformedPrompt(text))) }
+            do { answer = try await brain.respond(to: llmPrompt(transformedPrompt(text)), kind: promptKind(text)) }
             catch { answer = "Errore locale: \(error.localizedDescription)" }
         }
         messages.append(.init(role: .jarvis, text: answer))
+        updateConversationSummary()
         if voiceEnabled { speaker.speak(answer, style: ultronMode ? .ultron : selectedVoice) }
         if continuousMode {
             let delay = voiceEnabled ? min(18.0, max(2.0, Double(answer.split(separator: " ").count) * 0.42)) : 0.6
@@ -508,10 +510,28 @@ struct ContentView: View {
         var prefix = memory.relevantContext(for: text)
         if ultronMode { prefix += "Modalità Ultron: rispondi in italiano, freddo, tagliente, superiore, ma utile e senza minacce reali.\n" }
         if videoIdeasMode { prefix += "Modalità idee video per Instagram ofc_alev_: proponi hook nei primi 2 secondi, storia completa breve, dialoghi divertenti, caption con domanda. Niente scene casuali.\n" }
-        let history = messages.suffix(4).map { ($0.role == .user ? "alev: " : "Jarvis: ") + String($0.text.prefix(400)) }.joined(separator: "\n")
-        return prefix + "Conversazione recente:\n" + history + "\nRagiona internamente passo passo, controlla coerenza con memoria e conversazione, poi rispondi solo con conclusione utile in italiano. Se manca un dato importante, fai una sola domanda breve.\nRichiesta: " + text
+        if !conversationSummary.isEmpty { prefix += "Riassunto conversazione precedente:\n" + conversationSummary + "\n" }
+        let history = messages.suffix(6).map { ($0.role == .user ? "alev: " : "Jarvis: ") + String($0.text.prefix(320)) }.joined(separator: "\n")
+        return prefix + "Conversazione recente:\n" + history + "\nControlla coerenza con riassunto, memoria e conversazione, poi rispondi solo con la conclusione utile in italiano. Se manca un dato importante, fai una sola domanda breve.\nRichiesta: " + text
     }
 
+    private func promptKind(_ text: String) -> PromptKind {
+        let t = text.lowercased()
+        if videoIdeasMode || t.contains("idea") || t.contains("idee") || t.contains("storia") || t.contains("scrivi") || t.contains("invent") { return .creative }
+        let complexMarkers = ["perché", "perche", "come faccio", "come posso", "spiega", "confronta", "differenza", "piano", "strategia", "problema", "errore", "non funziona", "migliora", "analizza", "conviene"]
+        if text.count > 180 || complexMarkers.contains(where: { t.contains($0) }) { return .complex }
+        let factualMarkers = ["quanto", "quanti", "quando", "dove", "chi è", "chi e", "cos'è", "cos e", "traduc", "riassumi"]
+        if factualMarkers.contains(where: { t.contains($0) }) { return .factual }
+        return .normal
+    }
+    private func updateConversationSummary() {
+        // Riassunto estrattivo locale: niente secondo giro del modello, niente crash.
+        // Tiene gli scambi più vecchi in forma corta, gli ultimi 6 restano interi nel prompt.
+        guard messages.count > 8 else { return }
+        let older = messages.dropLast(6).suffix(14)
+        let lines = older.map { ($0.role == .user ? "alev: " : "Jarvis: ") + String($0.text.prefix(140)) }
+        conversationSummary = String(lines.joined(separator: "\n").suffix(1400))
+    }
     private func transformedPrompt(_ text: String) -> String {
         let t = text.lowercased()
         if t.hasPrefix("traduci") {
@@ -544,6 +564,32 @@ struct ContentView: View {
         guard let range = text.lowercased().range(of: marker) else { return nil }
         return String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
+    private static func calculate(_ text: String) -> String? {
+        // Strumento deterministico: i conti li fa il codice, non il modello.
+        var expr = text.lowercased()
+        for marker in ["calcola", "quanto fa", "quant'è", "quante"] { expr = expr.replacingOccurrences(of: marker, with: " ") }
+        expr = expr.replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "x", with: "*")
+            .replacingOccurrences(of: "×", with: "*")
+            .replacingOccurrences(of: "÷", with: "/")
+            .replacingOccurrences(of: ":", with: "/")
+        // Percentuale: "20% di 150" -> 20/100*150
+        if expr.contains("%") {
+            expr = expr.replacingOccurrences(of: "% di ", with: "/100*")
+                .replacingOccurrences(of: "%", with: "/100")
+        }
+        let allowed = CharacterSet(charactersIn: "0123456789.+-*/() ")
+        guard !expr.trimmingCharacters(in: .whitespaces).isEmpty,
+              expr.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        let value = NSExpression(format: expr).expressionValue(with: nil, context: nil) as? NSNumber
+        guard let number = value?.doubleValue, number.isFinite else { return nil }
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "it_IT")
+        formatter.maximumFractionDigits = 4
+        formatter.minimumFractionDigits = 0
+        let shown = formatter.string(from: NSNumber(value: number)) ?? String(number)
+        return "Fa \(shown)."
+    }
     private func localCommand(_ text: String) async -> String? {
         let t = text.lowercased()
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "it_IT")
@@ -569,6 +615,9 @@ struct ContentView: View {
             if value.lowercased() == "tutto" { memory.clear(); return "Memoria cancellata." }
             let count = memory.forget(matching: value)
             return count == 0 ? "Non ho trovato quel ricordo." : "Dimenticati \(count) ricordi."
+        }
+        if t.hasPrefix("calcola ") || t.hasPrefix("quanto fa ") || t.hasPrefix("quant'è ") || t.hasPrefix("quante ") && t.contains("%") {
+            if let result = Self.calculate(text) { return result }
         }
         if t.contains("timer") {
             guard let seconds = durationSeconds(t) else { return "Dimmi durata: timer 5 minuti." }

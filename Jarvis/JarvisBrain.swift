@@ -35,6 +35,20 @@ enum BrainModel: String, CaseIterable, Identifiable {
     }
 }
 
+enum PromptKind {
+    case factual, normal, creative, complex
+    var temperature: Float {
+        switch self {
+        case .factual: return 0.2
+        case .normal: return 0.6
+        case .creative: return 0.9
+        case .complex: return 0.35
+        }
+    }
+    var maxTokens: Int { self == .complex ? 640 : 320 }
+    var thinking: Bool { self == .complex }
+}
+
 @MainActor
 final class JarvisBrain: ObservableObject {
     enum State: Equatable {
@@ -45,35 +59,57 @@ final class JarvisBrain: ObservableObject {
     @Published private(set) var model: BrainModel = .uncensored4B
     @Published private(set) var customModelID: String? = UserDefaults.standard.string(forKey: "customBrainModelID")
     private var session: ChatSession?
+    private var container: ModelContainer?
     private var isResponding = false
     private var isPreparing = false
 
     func prepare(model selected: BrainModel = .uncensored4B) async {
         if isPreparing { return }
-        if session != nil && model == selected && customModelID == nil { return }
+        if container != nil && model == selected && customModelID == nil { return }
         isPreparing = true
         defer { isPreparing = false }
         model = selected
         session = nil
+        container = nil
         state = .loading
         do {
-            let container = try await #huggingFaceLoadModelContainer(
+            let loaded = try await #huggingFaceLoadModelContainer(
                 configuration: ModelConfiguration(id: customModelID ?? selected.modelID)
             )
-            session = ChatSession(
-                container,
-                instructions: "Sei Jarvis, assistente personale locale di alev. Rispondi solo in italiano, breve, diretto e utile. Ragiona prima di rispondere, usa memoria e contesto, distingui fatti e ipotesi, non inventare azioni eseguite o dati. Se non sai, dillo. Per problemi complessi dai piano in passi numerati.",
-                generateParameters: GenerateParameters(maxTokens: 320, maxKVSize: 2048, temperature: 0.6)
-            )
+            container = loaded
+            session = makeSession(loaded, kind: .normal)
             state = .ready
         } catch {
             state = .failed("Modello locale non caricato: \(error.localizedDescription)")
         }
     }
 
+    private func makeSession(_ container: ModelContainer, kind: PromptKind) -> ChatSession {
+        ChatSession(
+            container,
+            instructions: Self.instructions,
+            generateParameters: GenerateParameters(maxTokens: kind.maxTokens, maxKVSize: 2048, temperature: kind.temperature)
+        )
+    }
+
+    static let instructions = """
+    Sei Jarvis, assistente personale locale di alev, sul suo iPhone. Regole fisse:
+    - Rispondi solo in italiano, breve, diretto, concreto. Niente preamboli tipo "Certo!" o "Ottima domanda".
+    - Usa riassunto, conversazione recente e memoria se pertinenti; non ripeterli senza motivo.
+    - Distingui fatti, ipotesi e cose che non sai. Se non sai o manca un dato, dillo in una riga e fai una sola domanda breve.
+    - Non inventare azioni eseguite, numeri, date o dati del telefono: quelli li danno gli strumenti locali.
+    - Problemi complessi: piano in passi numerati, un passo per riga.
+    - Idee video per ofc_alev_: hook nei primi 2 secondi con domanda, storia completa 25-35 secondi, escalation assurda, finale che si ripete, caption con domanda. Personaggi enormi, dialoghi divertenti, niente scene casuali.
+    Esempi di stile:
+    alev: "jarvis è stupido?" -> "Il cervello locale è piccolo: capisce frasi semplici, ma ragionamento lungo e memoria sono limitati. Per il salto vero serve un modello più grande sulla Ally."
+    alev: "dammi un'idea video" -> "Hook: «Hai mangiato?» detto da una mamma cubo enorme in primo piano. Escalation: ogni risposta fa crescere il piatto. Finale loop: il piatto diventa la mamma. Caption: tua madre è così?"
+    alev: "quanto manca a 500 follower?" -> "Non ho il numero aggiornato in locale: dimmelo tu o controlliamo Instagram, poi calcolo io la differenza esatta."
+    """
+
     func unloadForImageGeneration() {
         guard !isResponding else { return }
         session = nil
+        container = nil
         state = .idle
     }
 
@@ -82,36 +118,51 @@ final class JarvisBrain: ObservableObject {
         customModelID = id
         UserDefaults.standard.set(id, forKey: "customBrainModelID")
         session = nil
+        container = nil
         await prepare(model: model)
     }
 
     func switchModel(to selected: BrainModel) async {
-        if customModelID != nil { customModelID = nil; UserDefaults.standard.removeObject(forKey: "customBrainModelID"); session = nil }
+        if customModelID != nil { customModelID = nil; UserDefaults.standard.removeObject(forKey: "customBrainModelID"); session = nil; container = nil }
         guard !isResponding else { return }
-        guard selected != model || session == nil else { return }
+        guard selected != model || container == nil else { return }
         await prepare(model: selected)
     }
 
-    func respond(to prompt: String) async throws -> String {
+    func respond(to prompt: String, kind: PromptKind = .normal) async throws -> String {
         guard !isResponding else {
             throw NSError(domain: "Jarvis", code: 3, userInfo: [NSLocalizedDescriptionKey: "Sto già pensando, aspetta la risposta."])
         }
         isResponding = true
         defer { isResponding = false }
-        if session == nil { await prepare(model: model) }
-        guard let session else {
+        if container == nil { await prepare(model: model) }
+        guard let container else {
             if case .failed(let message) = state { throw NSError(domain: "Jarvis", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
             throw NSError(domain: "Jarvis", code: 2, userInfo: [NSLocalizedDescriptionKey: "Modello non pronto."])
         }
         state = .thinking
         defer { state = .ready }
-        // Anti-crash: ChatSession accumula storia e KV cache a ogni turno.
-        // La svuotiamo sempre: il contesto utile è già nel prompt, limitato.
-        await session.clear()
+        // Anti-crash: sessione nuova a ogni turno sullo stesso modello già
+        // caricato (niente ricaricamento). Temperatura e pensiero dipendono
+        // dal tipo di richiesta: fatti precisi, idee libere, complessi ragionati.
         let capped = String(prompt.prefix(6000))
-        let raw = try await session.respond(to: capped + "\n/no_think")
-        await session.clear()
-        return Self.clean(raw)
+        let first = makeSession(container, kind: kind)
+        session = first
+        let raw = try await first.respond(to: capped + (kind.thinking ? "\n/think" : "\n/no_think"))
+        await first.clear()
+        var answer = Self.clean(raw)
+        // Autocontrollo solo dove serve: risposte lunghe o complesse, non idee.
+        if kind == .complex || (kind == .factual && answer.count > 280) {
+            let check = makeSession(container, kind: .factual)
+            session = check
+            let reviewPrompt = "Controlla questa risposta in italiano: correggi errori, numeri inventati, contraddizioni con la richiesta e frasi inutili. Rispondi solo con la versione corretta, breve, senza spiegare le correzioni.\n\nRichiesta e contesto:\n" + String(capped.suffix(1800)) + "\n\nRisposta da controllare:\n" + String(answer.prefix(1800)) + "\n/no_think"
+            if let reviewed = try? await check.respond(to: reviewPrompt) {
+                let cleaned = Self.clean(reviewed)
+                if cleaned.count >= 20 { answer = cleaned }
+            }
+            await check.clear()
+        }
+        return answer
     }
 
     private static func clean(_ text: String) -> String {
