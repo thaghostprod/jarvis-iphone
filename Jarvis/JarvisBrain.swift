@@ -68,7 +68,6 @@ final class JarvisBrain: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var model: BrainModel = .uncensored4B
     @Published private(set) var customModelID: String? = UserDefaults.standard.string(forKey: "customBrainModelID")
-    private var session: ChatSession?
     private var container: ModelContainer?
     private var isResponding = false
     private var isPreparing = false
@@ -79,7 +78,6 @@ final class JarvisBrain: ObservableObject {
         isPreparing = true
         defer { isPreparing = false }
         model = selected
-        session = nil
         container = nil
         state = .loading
         do {
@@ -87,7 +85,6 @@ final class JarvisBrain: ObservableObject {
                 configuration: ModelConfiguration(id: customModelID ?? selected.modelID)
             )
             container = loaded
-            session = makeSession(loaded, kind: .normal)
             state = .ready
         } catch {
             state = .failed("Modello locale non caricato: \(error.localizedDescription)")
@@ -118,7 +115,6 @@ final class JarvisBrain: ObservableObject {
 
     func unloadForImageGeneration() {
         guard !isResponding else { return }
-        session = nil
         container = nil
         state = .idle
     }
@@ -127,13 +123,12 @@ final class JarvisBrain: ObservableObject {
         guard !isResponding else { return }
         customModelID = id
         UserDefaults.standard.set(id, forKey: "customBrainModelID")
-        session = nil
         container = nil
         await prepare(model: model)
     }
 
     func switchModel(to selected: BrainModel) async {
-        if customModelID != nil { customModelID = nil; UserDefaults.standard.removeObject(forKey: "customBrainModelID"); session = nil; container = nil }
+        if customModelID != nil { customModelID = nil; UserDefaults.standard.removeObject(forKey: "customBrainModelID"); container = nil }
         guard !isResponding else { return }
         guard selected != model || container == nil else { return }
         await prepare(model: selected)
@@ -159,7 +154,6 @@ final class JarvisBrain: ObservableObject {
         let suffix: String = kind.thinking ? "\n/think" : "\n/no_think"
         let fullPrompt: String = capped + suffix
         let first: ChatSession = makeSession(container, kind: kind)
-        session = first
         let raw: String = try await first.respond(to: fullPrompt)
         await first.clear()
         var answer = Self.clean(raw)
@@ -167,7 +161,6 @@ final class JarvisBrain: ObservableObject {
         let needsCheck: Bool = kind == .complex || (kind == .factual && answer.count > 280)
         if needsCheck {
             let check: ChatSession = makeSession(container, kind: .factual)
-            session = check
             var reviewPrompt: String = "Controlla questa risposta in italiano: correggi errori, numeri inventati, contraddizioni con la richiesta e frasi inutili. Rispondi solo con la versione corretta, breve, senza spiegare le correzioni.\n\nRichiesta e contesto:\n"
             reviewPrompt += String(capped.suffix(1800))
             reviewPrompt += "\n\nRisposta da controllare:\n"
