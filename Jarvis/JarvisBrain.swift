@@ -45,8 +45,18 @@ enum PromptKind {
         case .complex: return 0.35
         }
     }
-    var maxTokens: Int { self == .complex ? 640 : 320 }
-    var thinking: Bool { self == .complex }
+    var maxTokens: Int {
+        switch self {
+        case .complex: return 640
+        case .factual, .normal, .creative: return 320
+        }
+    }
+    var thinking: Bool {
+        switch self {
+        case .complex: return true
+        case .factual, .normal, .creative: return false
+        }
+    }
 }
 
 @MainActor
@@ -92,19 +102,19 @@ final class JarvisBrain: ObservableObject {
         )
     }
 
-    static let instructions = """
-    Sei Jarvis, assistente personale locale di alev, sul suo iPhone. Regole fisse:
-    - Rispondi solo in italiano, breve, diretto, concreto. Niente preamboli tipo "Certo!" o "Ottima domanda".
-    - Usa riassunto, conversazione recente e memoria se pertinenti; non ripeterli senza motivo.
-    - Distingui fatti, ipotesi e cose che non sai. Se non sai o manca un dato, dillo in una riga e fai una sola domanda breve.
-    - Non inventare azioni eseguite, numeri, date o dati del telefono: quelli li danno gli strumenti locali.
-    - Problemi complessi: piano in passi numerati, un passo per riga.
-    - Idee video per ofc_alev_: hook nei primi 2 secondi con domanda, storia completa 25-35 secondi, escalation assurda, finale che si ripete, caption con domanda. Personaggi enormi, dialoghi divertenti, niente scene casuali.
-    Esempi di stile:
-    alev: "jarvis è stupido?" -> "Il cervello locale è piccolo: capisce frasi semplici, ma ragionamento lungo e memoria sono limitati. Per il salto vero serve un modello più grande sulla Ally."
-    alev: "dammi un'idea video" -> "Hook: «Hai mangiato?» detto da una mamma cubo enorme in primo piano. Escalation: ogni risposta fa crescere il piatto. Finale loop: il piatto diventa la mamma. Caption: tua madre è così?"
-    alev: "quanto manca a 500 follower?" -> "Non ho il numero aggiornato in locale: dimmelo tu o controlliamo Instagram, poi calcolo io la differenza esatta."
-    """
+    static let instructions: String = [
+        "Sei Jarvis, assistente personale locale di alev, sul suo iPhone. Regole fisse:",
+        "- Rispondi solo in italiano, breve, diretto, concreto. Niente preamboli inutili.",
+        "- Usa riassunto, conversazione recente e memoria se pertinenti; non ripeterli senza motivo.",
+        "- Distingui fatti, ipotesi e cose che non sai. Se manca un dato, dillo in una riga e fai una sola domanda breve.",
+        "- Non inventare azioni eseguite, numeri, date o dati del telefono: quelli li danno gli strumenti locali.",
+        "- Problemi complessi: piano in passi numerati, un passo per riga.",
+        "- Idee video per ofc_alev_: hook nei primi 2 secondi con domanda, storia completa 25-35 secondi, escalation assurda, finale che si ripete, caption con domanda. Personaggi enormi, dialoghi divertenti, niente scene casuali.",
+        "Esempi di stile:",
+        "alev: jarvis è stupido? -> Il cervello locale è piccolo: capisce frasi semplici, ma ragionamento lungo e memoria sono limitati. Per il salto vero serve un modello più grande sulla Ally.",
+        "alev: dammi un'idea video -> Hook: Hai mangiato? detto da una mamma cubo enorme in primo piano. Escalation: ogni risposta fa crescere il piatto. Finale loop: il piatto diventa la mamma. Caption: tua madre è così?",
+        "alev: quanto manca a 500 follower? -> Non ho il numero aggiornato in locale: dimmelo tu o controlliamo Instagram, poi calcolo io la differenza esatta."
+    ].joined(separator: "\n")
 
     func unloadForImageGeneration() {
         guard !isResponding else { return }
@@ -145,17 +155,24 @@ final class JarvisBrain: ObservableObject {
         // Anti-crash: sessione nuova a ogni turno sullo stesso modello già
         // caricato (niente ricaricamento). Temperatura e pensiero dipendono
         // dal tipo di richiesta: fatti precisi, idee libere, complessi ragionati.
-        let capped = String(prompt.prefix(6000))
-        let first = makeSession(container, kind: kind)
+        let capped: String = String(prompt.prefix(6000))
+        let suffix: String = kind.thinking ? "\n/think" : "\n/no_think"
+        let fullPrompt: String = capped + suffix
+        let first: ChatSession = makeSession(container, kind: kind)
         session = first
-        let raw = try await first.respond(to: capped + (kind.thinking ? "\n/think" : "\n/no_think"))
+        let raw: String = try await first.respond(to: fullPrompt)
         await first.clear()
         var answer = Self.clean(raw)
         // Autocontrollo solo dove serve: risposte lunghe o complesse, non idee.
-        if kind == .complex || (kind == .factual && answer.count > 280) {
-            let check = makeSession(container, kind: .factual)
+        let needsCheck: Bool = kind == .complex || (kind == .factual && answer.count > 280)
+        if needsCheck {
+            let check: ChatSession = makeSession(container, kind: .factual)
             session = check
-            let reviewPrompt = "Controlla questa risposta in italiano: correggi errori, numeri inventati, contraddizioni con la richiesta e frasi inutili. Rispondi solo con la versione corretta, breve, senza spiegare le correzioni.\n\nRichiesta e contesto:\n" + String(capped.suffix(1800)) + "\n\nRisposta da controllare:\n" + String(answer.prefix(1800)) + "\n/no_think"
+            var reviewPrompt: String = "Controlla questa risposta in italiano: correggi errori, numeri inventati, contraddizioni con la richiesta e frasi inutili. Rispondi solo con la versione corretta, breve, senza spiegare le correzioni.\n\nRichiesta e contesto:\n"
+            reviewPrompt += String(capped.suffix(1800))
+            reviewPrompt += "\n\nRisposta da controllare:\n"
+            reviewPrompt += String(answer.prefix(1800))
+            reviewPrompt += "\n/no_think"
             if let reviewed = try? await check.respond(to: reviewPrompt) {
                 let cleaned = Self.clean(reviewed)
                 // Accetta la revisione solo se non ha tagliato la risposta a metà.
