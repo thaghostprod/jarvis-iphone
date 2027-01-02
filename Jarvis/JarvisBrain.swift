@@ -68,7 +68,7 @@ final class JarvisBrain: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var model: BrainModel = .uncensored4B
     @Published private(set) var customModelID: String? = UserDefaults.standard.string(forKey: "customBrainModelID")
-    private var container: ModelContainer?
+    private var container: MLXLMCommon.ModelContainer?
     private var isResponding = false
     private var isPreparing = false
 
@@ -95,7 +95,7 @@ final class JarvisBrain: ObservableObject {
         }
     }
 
-    private func makeSession(_ container: ModelContainer, kind: PromptKind) -> ChatSession {
+    private func makeSession(_ container: MLXLMCommon.ModelContainer, kind: PromptKind) -> ChatSession {
         ChatSession(
             container,
             instructions: Self.instructions,
