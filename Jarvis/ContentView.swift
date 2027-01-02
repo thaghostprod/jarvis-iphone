@@ -1,3 +1,4 @@
+import AVKit
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -29,10 +30,16 @@ struct ContentView: View {
     @State private var pressStart: Date?
     @State private var pressOnLocked = false
     @State private var selectedPhoto: PhotosPickerItem?
+    @State private var lastVideoURL: URL?
+    @State private var videoStatus = ""
     @AppStorage("jarvis.conversationSummary") private var conversationSummary = ""
     @AppStorage("jarvis.allyAddress") private var allyAddress = "100.112.2.31"
     @AppStorage("jarvis.brainModel") private var brainModelRaw = BrainModel.uncensored4B.rawValue
     @AppStorage("jarvis.voiceStyle") private var voiceStyleRaw = VoiceStyle.professionale.rawValue
+    @AppStorage("jarvis.builtinImageModel") private var builtinImageModelRaw = BuiltinImageModel.sdxlTurbo.rawValue
+    @AppStorage("jarvis.allyVideoModel") private var allyVideoModelRaw = AllyVideoModel.ltx.rawValue
+    private var selectedBuiltinImageModel: BuiltinImageModel { BuiltinImageModel(rawValue: builtinImageModelRaw) ?? .sdxlTurbo }
+    private var selectedAllyVideoModel: AllyVideoModel { AllyVideoModel(rawValue: allyVideoModelRaw) ?? .ltx }
     private var selectedBrain: BrainModel { BrainModel(rawValue: brainModelRaw) ?? .uncensored4B }
     private var selectedVoice: VoiceStyle { VoiceStyle(rawValue: voiceStyleRaw) ?? .professionale }
     @Environment(\.scenePhase) private var scenePhase
@@ -86,6 +93,23 @@ struct ContentView: View {
                         }.foregroundStyle(.white)
                     }.padding(.horizontal)
                 }
+                if !videoStatus.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(accent)
+                        Text(videoStatus).font(.caption.bold()).foregroundStyle(.white.opacity(0.85))
+                    }.padding(.horizontal)
+                }
+                if let lastVideoURL {
+                    VStack(spacing: 8) {
+                        VideoPlayer(player: AVPlayer(url: lastVideoURL))
+                            .frame(maxHeight: 380)
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(accent.opacity(0.55)))
+                        Button { self.lastVideoURL = nil } label: {
+                            Label("Chiudi video", systemImage: "xmark.circle").font(.caption.bold())
+                        }.foregroundStyle(.white)
+                    }.padding(.horizontal)
+                }
                 composerBar
             }.padding(.vertical, 10)
         }
@@ -120,12 +144,24 @@ struct ContentView: View {
     private var modelsSheet: some View {
         NavigationStack {
             List {
-                Section("Modello immagini") {
-                    Button {
-                        modelImport.selectedImageModel = nil
-                    } label: {
-                        HStack { Text("SDXL Turbo base (incluso)"); Spacer(); if modelImport.selectedImageModel == nil { Image(systemName: "checkmark") } }
+                Section("Modelli immagini iPhone (scaricabili in app)") {
+                    ForEach(BuiltinImageModel.allCases) { option in
+                        Button {
+                            builtinImageModelRaw = option.rawValue
+                            modelImport.selectedImageModel = nil
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(option.label)
+                                    Text(option.detail).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if modelImport.selectedImageModel == nil && selectedBuiltinImageModel == option { Image(systemName: "checkmark") }
+                            }
+                        }
                     }
+                    Text("Onesto: Turbo e SD 2.1 sono modelli base senza filtro cloud e senza blocco prompt in Jarvis, ma NON sono checkpoint uncensored. Un vero modello uncensored lo importi qui sotto come cartella diffusers: quello gira davvero senza restrizioni del modello.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     ForEach(modelImport.imageModels, id: \.self) { name in
                         HStack {
                             Button(name) { modelImport.selectedImageModel = name }
@@ -138,6 +174,22 @@ struct ContentView: View {
                         showFolderImporter = true
                     } label: { Label("Importa cartella modello SDXL…", systemImage: "folder.badge.plus") }
                     Text("Formato diffusers: cartella con unet, text_encoder, text_encoder_2, vae, scheduler, tokenizer, tokenizer_2. Un singolo file .safetensors checkpoint non basta da solo.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Modelli video Ally (Comfy via Tailscale)") {
+                    ForEach(AllyVideoModel.allCases) { option in
+                        Button { allyVideoModelRaw = option.rawValue } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(option.label)
+                                    Text(option.detail).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if selectedAllyVideoModel == option { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                    Text("Il video finito viene scaricato in chat e salvato nelle Foto. Tieni Jarvis aperto durante la generazione: iOS lo sospende in background.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Cervello personalizzato") {
@@ -189,8 +241,9 @@ struct ContentView: View {
                     Button {
                         voiceStyleRaw = option.rawValue
                         voiceEnabled = option != .muta
+                        messages.append(.init(role: .jarvis, text: speaker.voiceDescription(for: option)))
                         if option == .muta { speaker.stop() }
-                        else { speaker.speak("Voce \(option.label) attiva, alev.", style: option) }
+                        else { speaker.speak("Voce \(option.label) attiva, alev. Così suono io.", style: option) }
                     } label: {
                         Label("\(option.label) — \(option.detail)", systemImage: option == selectedVoice ? "checkmark.circle.fill" : "waveform")
                     }
@@ -224,7 +277,7 @@ struct ContentView: View {
                 quickButton("Modelli", "shippingbox.fill") { showModels = true }
                 quickButton("Memoria", "memorychip") { Task { await send("cosa ricordi") } }
                 quickButton(continuousMode ? "Stop mani libere" : "Mani libere", "ear.fill") { toggleContinuous() }
-                quickButton("Ultron", "eye.fill") { ultronMode.toggle() }
+                quickButton(ultronMode ? "Jarvis" : "Ultron", "eye.fill") { setUltron(!ultronMode) }
             }.padding(.horizontal)
         }
     }
@@ -234,6 +287,16 @@ struct ContentView: View {
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(accent.opacity(0.22), in: Capsule())
                 .overlay(Capsule().stroke(accent.opacity(0.55)))
+        }
+    }
+    private func setUltron(_ on: Bool) {
+        ultronMode = on
+        if on {
+            messages.append(.init(role: .jarvis, text: "ULTRON attivo. \(speaker.voiceDescription(for: .ultron)). Tono freddo, niente cortesie inutili. Di' «modalità Jarvis» per tornare."))
+            if voiceEnabled { speaker.speak("Ultron attivo. Parla, umano.", style: .ultron) }
+        } else {
+            messages.append(.init(role: .jarvis, text: "Modalità Jarvis ripristinata. \(speaker.voiceDescription(for: selectedVoice))."))
+            if voiceEnabled { speaker.speak("Jarvis attivo, alev.", style: selectedVoice) }
         }
     }
     private func toggleContinuous() {
@@ -442,14 +505,23 @@ struct ContentView: View {
         NavigationStack {
             Form {
                 Section("Modalità") {
-                    Toggle("Ultron: voce grave e tono tagliente", isOn: $ultronMode)
+                    Toggle("Ultron: voce grave e tono tagliente", isOn: Binding(get: { ultronMode }, set: { setUltron($0) }))
                     Toggle("Idee video ofc_alev_", isOn: $videoIdeasMode)
                     Toggle("Voce risposte", isOn: $voiceEnabled)
                     Toggle("Conversazione continua mani libere", isOn: $continuousMode)
                 }
                 Section("ROG Ally / Comfy") {
                     TextField("Indirizzo Tailscale Ally", text: $allyAddress).keyboardType(.decimalPad)
-                    Button("Apri Comfy sulla Ally") { _ = DeviceTools.open(urlString: comfyURL, label: "Comfy sulla Ally") }
+                    Button("Apri Comfy sulla Ally") {
+                        Task {
+                            if let problem = await ComfyVideo.checkReachable(host: allyAddress) {
+                                messages.append(.init(role: .jarvis, text: problem))
+                            } else {
+                                messages.append(.init(role: .jarvis, text: await DeviceTools.openVerified(appURL: comfyURL, fallbackURL: nil, label: "Comfy sulla Ally")))
+                            }
+                            showSettings = false
+                        }
+                    }
                     Text("Serve Tailscale attivo su iPhone e Ally, Comfy aperto sulla Ally.").font(.footnote)
                 }
                 Section("Memoria locale") {
@@ -487,6 +559,10 @@ struct ContentView: View {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, brain.state != .thinking else { return }
         messages.append(.init(role: .user, text: text))
+        if imageGenerator.isGenerating {
+            messages.append(.init(role: .jarvis, text: "Sto generando un'immagine: aspetta che finisca, poi il cervello testo si ricarica da solo e ti rispondo."))
+            return
+        }
         let answer: String
         if let local = await localCommand(text) { answer = local }
         else {
@@ -522,7 +598,7 @@ struct ContentView: View {
 
     private func promptKind(_ text: String) -> PromptKind {
         let t: String = text.lowercased()
-        if videoIdeasMode { return .creative }
+        if videoIdeasMode || Self.isVideoIdeaRequest(t) { return .creative }
         let creativeMarkers: [String] = ["idea", "idee", "storia", "scrivi", "invent"]
         for marker in creativeMarkers {
             if t.contains(marker) { return .creative }
@@ -562,10 +638,17 @@ struct ContentView: View {
         if t.hasPrefix("riassumi") {
             return "Riassumi in italiano in punti chiari e brevi il testo dopo i due punti:\n\n\(text)"
         }
-        if t.contains("idee video") || t.hasPrefix("idea video") {
-            return "Crea 3 idee video originali per Instagram ofc_alev_ su questo tema: \(text). Ogni idea: hook primi 2 secondi con domanda, storia 25-35 secondi, escalation assurda, finale loop, caption con domanda. Personaggi enormi, dialoghi divertenti, niente scene casuali."
+        if Self.isVideoIdeaRequest(t) {
+            return "Crea 3 idee video originali e complete per Instagram ofc_alev_ partendo da questa richiesta: \(text). Per ogni idea scrivi: 1) Hook primi 2 secondi: prima battuta forte + domanda a schermo. 2) Storia breve 25-40 secondi che si regge da sola, personaggi enormi in primo piano, dialoghi divertenti e volgari quanto basta, escalation assurda scena dopo scena, niente scene casuali e niente scene loop/ripetute. 3) Finale con domanda binaria per i commenti (tipo AIUTO o NON AIUTO?). 4) Caption pronta da incollare con la stessa domanda. Idee diverse tra loro, non scenette noiose."
         }
         return text
+    }
+    static func isVideoIdeaRequest(_ t: String) -> Bool {
+        let markers = ["idee video", "idea video", "idea per un video", "idee per un video",
+                       "idea per il video", "dammi un'idea", "dammi una idea", "dammi idee",
+                       "un'idea per", "idea virale", "idee virali", "idea per instagram",
+                       "idee per instagram", "idea per un reel", "idee reel"]
+        return markers.contains { t.contains($0) }
     }
     private func durationSeconds(_ t: String) -> TimeInterval? {
         let words = t.replacingOccurrences(of: ",", with: ".").split(separator: " ")
@@ -640,10 +723,16 @@ struct ContentView: View {
             return "Briefing alev: sono le \(formatter.string(from: Date())). \(DeviceTools.battery()) Memoria: \(memory.items.count) ricordi. Ally/Comfy pronta per video se Tailscale è attivo. Dimmi: idee video, genera video, calendario o promemoria."
         }
         if t == "aiuto" || t.contains("cosa puoi fare") {
-            return "Comandi: ricorda che…, cosa ricordi, dimentica…, promemoria tra 10 minuti…, timer 5 minuti, calendario, cerca contatto Mario, torcia accendi/spegni, batteria, copia risposta, apri YouTube/Instagram/Google/WhatsApp/Comfy, genera video [descrizione], traduci in inglese: …, riassumi testo incollato, idee video, modalità Ultron, modalità Jarvis."
+            return "Comandi: ricorda che…, cosa ricordi, dimentica…, promemoria tra 10 minuti…, timer 5 minuti, calendario, cerca contatto Mario, torcia accendi/spegni, batteria, copia risposta, apri YouTube/Instagram/Google/WhatsApp/Comfy, genera video [descrizione], traduci in inglese: …, riassumi testo incollato, dammi un'idea per un video, modalità Ultron, modalità Jarvis."
         }
-        if t.contains("modalità ultron") || t.contains("modalita ultron") { ultronMode = true; return "Ultron attivo. Parla, umano." }
-        if t.contains("modalità jarvis") || t.contains("modalita jarvis") { ultronMode = false; return "Jarvis attivo." }
+        if t.contains("modalità ultron") || t.contains("modalita ultron") {
+            ultronMode = true
+            return "ULTRON attivo. \(speaker.voiceDescription(for: .ultron)). Tono freddo. Parla, umano."
+        }
+        if t.contains("modalità jarvis") || t.contains("modalita jarvis") {
+            ultronMode = false
+            return "Modalità Jarvis ripristinata. \(speaker.voiceDescription(for: selectedVoice))."
+        }
         if t.contains("modalità idee video") || t.contains("modalita idee video") { videoIdeasMode = true; return "Modalità idee video ofc_alev_ attiva. Dimmi tema o riferimento." }
         if t.hasPrefix("ricorda che ") || t.hasPrefix("ricorda ") {
             let value = after(t.hasPrefix("ricorda che ") ? "ricorda che " : "ricorda ", in: text) ?? ""
@@ -691,25 +780,40 @@ struct ContentView: View {
             let prompt = String(text.dropFirst(prefix)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !prompt.isEmpty else { return "Dimmi cosa devo disegnare." }
             brain.unloadForImageGeneration()
+            imageGenerator.useBuiltinModel(selectedBuiltinImageModel)
             if let selected = modelImport.selectedImageModel {
                 imageGenerator.useCustomModel(directory: modelImport.directory(for: selected), name: selected)
             } else {
                 imageGenerator.useCustomModel(directory: nil, name: nil)
             }
-            return await imageGenerator.generate(prompt: prompt)
+            let imageResult = await imageGenerator.generate(prompt: prompt)
+            // Il cervello testo si ricarica da solo subito dopo: la prossima
+            // domanda deve funzionare senza crash né blocchi silenziosi.
+            if let reloadError = await brain.reloadAfterImageGeneration() {
+                return imageResult + "\n\n" + reloadError
+            }
+            return imageResult + "\nCervello testo ricaricato: chiedimi pure altro."
         }
         if t.hasPrefix("genera video ") || t.hasPrefix("crea video ") {
             let prompt = String(text.dropFirst(t.hasPrefix("genera video ") ? 13 : 11)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !prompt.isEmpty else { return "Dimmi cosa deve succedere nel video." }
-            return await ComfyVideo.generate(prompt: prompt, host: allyAddress)
+            let result = await ComfyVideo.generate(prompt: prompt, host: allyAddress, model: selectedAllyVideoModel) { status in
+                videoStatus = status
+            }
+            videoStatus = ""
+            if let url = result.videoURL { lastVideoURL = url }
+            return result.message
         }
         if t.hasPrefix("apri ") {
-            if t.contains("youtube") { return DeviceTools.open(urlString: "youtube://", label: "YouTube") }
-            if t.contains("instagram") { return DeviceTools.open(urlString: "instagram://app", label: "Instagram") }
-            if t.contains("whatsapp") { return DeviceTools.open(urlString: "whatsapp://", label: "WhatsApp") }
-            if t.contains("google") { return DeviceTools.open(urlString: "https://www.google.com", label: "Google") }
-            if t.contains("comfy") || t.contains("ally") { return DeviceTools.open(urlString: comfyURL, label: "Comfy sulla Ally") }
-            if t.contains("impostazioni") { return DeviceTools.open(urlString: UIApplication.openSettingsURLString, label: "Impostazioni") }
+            if t.contains("youtube") { return await DeviceTools.openVerified(appURL: "youtube://", fallbackURL: "https://www.youtube.com", label: "YouTube") }
+            if t.contains("instagram") { return await DeviceTools.openVerified(appURL: "instagram://app", fallbackURL: "https://www.instagram.com", label: "Instagram") }
+            if t.contains("whatsapp") { return await DeviceTools.openVerified(appURL: "whatsapp://", fallbackURL: nil, label: "WhatsApp") }
+            if t.contains("google") { return await DeviceTools.openVerified(appURL: "https://www.google.com", fallbackURL: nil, label: "Google") }
+            if t.contains("comfy") || t.contains("ally") {
+                if let problem = await ComfyVideo.checkReachable(host: allyAddress) { return problem }
+                return await DeviceTools.openVerified(appURL: comfyURL, fallbackURL: nil, label: "Comfy sulla Ally")
+            }
+            if t.contains("impostazioni") { return await DeviceTools.openVerified(appURL: UIApplication.openSettingsURLString, fallbackURL: nil, label: "Impostazioni") }
         }
         if t.contains("che ore") || t.contains("l'ora") { formatter.dateFormat = "HH:mm"; return "Sono le \(formatter.string(from: Date()))." }
         if t.contains("che giorno") || t.contains("data di oggi") { formatter.dateStyle = .full; return "Oggi è \(formatter.string(from: Date()))." }

@@ -68,12 +68,16 @@ final class JarvisBrain: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var model: BrainModel = .uncensored4B
     @Published private(set) var customModelID: String? = UserDefaults.standard.string(forKey: "customBrainModelID")
-    private var container: MLXLMCommon.ModelContainer?
+    private var container: ModelContainer?
     private var isResponding = false
     private var isPreparing = false
 
     func prepare(model selected: BrainModel = .uncensored4B) async {
-        if isPreparing { return }
+        // Se un caricamento è già in corso, aspettalo invece di tornare
+        // subito con il cervello non pronto (blocco silenzioso).
+        while isPreparing {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
         if container != nil && model == selected && customModelID == nil { return }
         isPreparing = true
         defer { isPreparing = false }
@@ -91,7 +95,7 @@ final class JarvisBrain: ObservableObject {
         }
     }
 
-    private func makeSession(_ container: MLXLMCommon.ModelContainer, kind: PromptKind) -> ChatSession {
+    private func makeSession(_ container: ModelContainer, kind: PromptKind) -> ChatSession {
         ChatSession(
             container,
             instructions: Self.instructions,
@@ -106,10 +110,10 @@ final class JarvisBrain: ObservableObject {
         "- Distingui fatti, ipotesi e cose che non sai. Se manca un dato, dillo in una riga e fai una sola domanda breve.",
         "- Non inventare azioni eseguite, numeri, date o dati del telefono: quelli li danno gli strumenti locali.",
         "- Problemi complessi: piano in passi numerati, un passo per riga.",
-        "- Idee video per ofc_alev_: hook nei primi 2 secondi con domanda, storia completa 25-35 secondi, escalation assurda, finale che si ripete, caption con domanda. Personaggi enormi, dialoghi divertenti, niente scene casuali.",
+        "- Idee video per ofc_alev_: hook nei primi 2 secondi con domanda, storia completa 25-35 secondi, escalation assurda, finale con domanda binaria per i commenti, caption pronta. Personaggi enormi, dialoghi divertenti, niente scene casuali e niente scene loop/ripetute.",
         "Esempi di stile:",
         "alev: jarvis è stupido? -> Il cervello locale è piccolo: capisce frasi semplici, ma ragionamento lungo e memoria sono limitati. Per il salto vero serve un modello più grande sulla Ally.",
-        "alev: dammi un'idea video -> Hook: Hai mangiato? detto da una mamma cubo enorme in primo piano. Escalation: ogni risposta fa crescere il piatto. Finale loop: il piatto diventa la mamma. Caption: tua madre è così?",
+        "alev: dammi un'idea video -> Hook: Hai mangiato? detto da una mamma cubo enorme in primo piano. Escalation: ogni risposta fa crescere il piatto. Finale: il piatto diventa la mamma. Caption: MENTE o DICE LA VERITÀ?",
         "alev: quanto manca a 500 follower? -> Non ho il numero aggiornato in locale: dimmelo tu o controlliamo Instagram, poi calcolo io la differenza esatta."
     ].joined(separator: "\n")
 
@@ -117,6 +121,20 @@ final class JarvisBrain: ObservableObject {
         guard !isResponding else { return }
         container = nil
         state = .idle
+    }
+
+    var isReady: Bool { container != nil }
+
+    // Dopo la generazione immagine il cervello testo si ricarica da solo.
+    // Ritorna nil se pronto, altrimenti l'errore chiaro da mostrare.
+    func reloadAfterImageGeneration() async -> String? {
+        if container != nil { state = .ready; return nil }
+        await prepare(model: model)
+        if container != nil { return nil }
+        if case .failed(let message) = state {
+            return "Cervello testo non ricaricato dopo l'immagine: \(message) Tocca «Riprova download» qui sopra o chiedimelo di nuovo."
+        }
+        return "Cervello testo non ricaricato dopo l'immagine. Tocca «Riprova download» qui sopra."
     }
 
     func useCustomModel(id: String?) async {

@@ -5,9 +5,21 @@ import Foundation
 import UIKit
 import UserNotifications
 
+// Banner + suono anche con Jarvis in primo piano: senza delegate iOS
+// nasconde le notifiche mentre l'app è aperta.
+final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationPresenter()
+    func install() { UNUserNotificationCenter.current().delegate = self }
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .badge, .list]
+    }
+}
+
 @MainActor
 final class ReminderService {
     func schedule(title: String, seconds: TimeInterval, isTimer: Bool) async -> String {
+        NotificationPresenter.shared.install()
         let center = UNUserNotificationCenter.current()
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         guard granted else { return "Permesso notifiche negato. Attivalo in Impostazioni > Jarvis > Notifiche." }
@@ -15,6 +27,7 @@ final class ReminderService {
         content.title = isTimer ? "Timer finito" : "Promemoria Jarvis"
         content.body = title
         content.sound = .default
+        content.interruptionLevel = .timeSensitive
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
         do {
@@ -90,5 +103,20 @@ enum DeviceTools {
         guard let url = URL(string: urlString) else { return "Indirizzo non valido." }
         UIApplication.shared.open(url)
         return "Apro \(label)."
+    }
+
+    // Apertura verificata: controlla l'esito vero e usa il fallback web
+    // se lo schema dell'app non si apre. Mai dire "Apro" senza esito.
+    static func openVerified(appURL: String, fallbackURL: String?, label: String) async -> String {
+        guard let url = URL(string: appURL) else { return "Indirizzo \(label) non valido." }
+        if UIApplication.shared.canOpenURL(url) {
+            let opened = await UIApplication.shared.open(url)
+            if opened { return "Apro \(label)." }
+        }
+        if let fallbackURL, let web = URL(string: fallbackURL) {
+            let opened = await UIApplication.shared.open(web)
+            if opened { return "L'app \(label) non si è aperta: ho aperto \(label) nel browser." }
+        }
+        return "Non riesco ad aprire \(label): app non installata o apertura rifiutata da iOS."
     }
 }
