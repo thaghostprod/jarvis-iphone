@@ -29,7 +29,7 @@ targets:
       properties:
         CFBundleDisplayName: Jarvis
         CFBundleShortVersionString: "1.3"
-        CFBundleVersion: "15"
+        CFBundleVersion: "16"
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -50,13 +50,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alev.jarvis
         MARKETING_VERSION: "1.3"
-        CURRENT_PROJECT_VERSION: "15"
+        CURRENT_PROJECT_VERSION: "16"
         SWIFT_VERSION: "5.9"
+        SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+        SWIFT_COMPILATION_MODE: incremental
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        SWIFT_OPTIMIZATION_LEVEL: "-Onone"
-        SWIFT_COMPILATION_MODE: incremental
     preBuildScripts:
       - name: Diagnostica build (annotazioni pubbliche)
         script: |

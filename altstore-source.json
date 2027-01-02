@@ -38,16 +38,16 @@
       "category": "utilities",
       "developerName": "alev",
       "iconURL": "https://raw.githubusercontent.com/thaghostprod/jarvis-iphone/main/Jarvis/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
-      "localizedDescription": "Jarvis 1.3 build 13: immagini locali, import modelli, anti-crash, vocali WhatsApp, protezioni stabilità.",
+      "localizedDescription": "Jarvis 1.3 build 16: voci diverse, Ultron vero, cervello ricaricato dopo immagine, idee video, OCR, modelli immagini/video Ally, video in chat, notifiche, apertura app verificata.",
       "name": "Jarvis",
       "subtitle": "Assistente locale italiano",
       "tintColor": "B447FF",
       "versions": [
         {
-          "buildVersion": "13",
-          "date": "2026-12-26T17:30:00+01:00",
-          "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build13/Jarvis-unsigned.ipa",
-          "localizedDescription": "Jarvis 1.3 build 13: immagini locali, import modelli, anti-crash, vocali WhatsApp, protezioni stabilità.",
+          "buildVersion": "16",
+          "date": "2027-01-02T20:30:00+01:00",
+          "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build16/Jarvis-unsigned.ipa",
+          "localizedDescription": "Jarvis 1.3 build 16: voci diverse, Ultron vero, cervello ricaricato dopo immagine, idee video, OCR, modelli immagini/video Ally, video in chat, notifiche, apertura app verificata.",
           "minOSVersion": "17.0",
           "size": 11367787,
           "version": "1.3"
@@ -55,7 +55,7 @@
       ],
       "version": "1.3",
       "versionDate": "2026-12-26T17:30:00+01:00",
-      "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build13/Jarvis-unsigned.ipa",
+      "downloadURL": "https://github.com/thaghostprod/jarvis-iphone/releases/download/v1.3-build16/Jarvis-unsigned.ipa",
       "size": 11367787
     }
   ],
